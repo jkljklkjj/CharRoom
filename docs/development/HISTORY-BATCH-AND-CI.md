@@ -18,7 +18,20 @@
 - JVM：JDK 21 / Gradle 8.14.5，编译桌面、执行共享/桌面和 CLI 测试、检查 CLI 未引入图形运行时。
 - Android：编译 Kotlin 并执行 Debug 单测，跳过 `buildQuicNative`；此 job 不检查 JNI、APK、安装和真实连接，发包工作流仍负责原生构建与打包。
 
-`check-test-results.py` 拒绝缺少报告、零测试、全跳过或有失败的测试报告，避免 `NO-SOURCE` 被当成回归通过；脚本须在 Gradle 成功后执行，不能用旧报告代替本次运行结果。`check-protocol-copies.py` 为只读，默认查相邻后端，支持 `--backend`。两个脚本有 2 项离线回归，覆盖缺失、失败、全跳过、任一副本漂移和不改写文件。
+`check-test-results.py` 拒绝缺少报告、零测试、全跳过或有失败的测试报告，避免 `NO-SOURCE` 被当成回归通过；脚本须在 Gradle 成功后执行，不能用旧报告代替本次运行结果。`check-protocol-copies.py` 为只读，默认查相邻后端，支持 `--backend`。CI 脚本有 4 项离线回归，覆盖报告判定、协议漂移、私有仓库缺失凭证、临时凭证助手及克隆失败清理。
+
+## 私有后端仓库的 CI 凭证
+
+Web 契约测试需要相邻的私有 Gitee `chat-room` 仓库，GitHub 的 `GITHUB_TOKEN` 不能替代 Gitee 凭证。在客户端 GitHub 仓库 Settings → Secrets and variables → Actions → Repository secrets 中配置：
+
+- `GITEE_USERNAME`：拥有后端仓库读取权限的 Gitee 用户名。
+- `GITEE_TOKEN`：该账号可用于 HTTPS Git 读取此私有仓库的访问令牌，使用最小可用权限。
+
+`scripts/checkout-backend.py` 只在克隆步骤通过环境变量和临时 GIT_ASKPASS 提供凭证，禁用交互与持久化 credential helper，克隆完成或失败后删除临时助手。令牌不进入 URL、命令行参数或助手文件；不要把真实凭证写入脚本或提交。缺少凭证会明确失败，不能跳过契约检查后宣称 Web 全部通过。
+
+Fork PR 默认收不到普通仓库 Secrets，Dependabot 也有独立的 Secrets 限制，因此此时 Web 私有契约检查仍受限。保留普通 pull_request 事件，不通过 pull_request_target 执行不可信 PR 来绕过限制；JVM/Android 作业不依赖此后端凭证。参见 [GitHub Secrets 说明](https://docs.github.com/en/code-security/reference/secret-security/secret-types)。
+
+本地离线测试只验证凭证传递、清理和退出码，不证明真实 Gitee 令牌有效；配置 Secrets 后仍需重跑 GitHub Actions 验证远端克隆。
 
 Web 测试显式使用 TAP。本机 Node 24.14.1 的默认报告输出在全量运行中两次出现 `Unable to deserialize cloned data`，单文件通过；显式 TAP 的全量 167 项通过。没有据此断言业务用例失败或确定 Node 内部根因。
 

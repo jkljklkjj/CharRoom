@@ -56,7 +56,7 @@ object DesktopImageLoader : ImageLoaderProvider {
                 }
         }
 
-    private fun download(url: String, file: File?, targetSize: Int?): ImageBitmap? {
+    private suspend fun download(url: String, file: File?, targetSize: Int?): ImageBitmap? {
         val connection = URI(url).toURL().openConnection() as java.net.HttpURLConnection
         connection.connectTimeout = 5000
         connection.readTimeout = 10000
@@ -70,7 +70,10 @@ object DesktopImageLoader : ImageLoaderProvider {
             )
         }
         return try {
-            val bytes = connection.inputStream.use { it.readBytes() }
+            val bytes =
+                connection.inputStream.use {
+                    it.readImageResponseBytes(connection.contentLengthLong)
+                }
             if (file != null)
                 recoverOperation(onFailure = {}) {
                     AtomicHistoryFile.write(file) { it.write(bytes) }

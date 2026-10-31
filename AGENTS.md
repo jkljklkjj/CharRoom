@@ -81,6 +81,7 @@ Windows 遇到 `Unable to establish loopback connection` / `UnixDomainSockets.co
 - 会话上翻使用排他 `HistoryCursor`，journal 缓存同时限制数量和估算索引字节；并发写入经单写者合并，调用方等到实际刷盘完成才能确认接收。边界与回归见 [游标、预算与提交](docs/development/HISTORY-CURSOR-BUDGET-COMMIT.md)。
 - 跨会话深页在最多 64 个会话时使用有界多路归并，浅页及更多来源保留 top-k；别为减少候选堆而无限保留活跃索引。边界见 [历史归并](docs/development/HISTORY-MERGE-FRONTIER.md)。
 - 列表与图片性能边界见 [跨端性能改进](docs/development/CLIENT-PERFORMANCE-2026-10-28.md)：群消息入口接收正群ID；头像尺寸与对象键共同决定缓存键，平台实现不能重复保留一份解码内存缓存。
+- Android/桌面网络图片共用有界、可取消的编码响应读取器（32 MiB 上限）；边界与跨端说明见 [图片响应读取](docs/development/NATIVE-IMAGE-RESPONSES.md)。不要恢复无上限的 readBytes()。
 - UI 展示与交互留在组件；业务协调放 ViewModel，数据访问放 Repository。对现有大文件逐步提取，避免一次迁移整个架构。
 - 平台实现留在对应目录；共享源码不得新增仅桌面可用的依赖。新增抽象前检查现有平台的实际编译方式。
 - 协程明确所有者和取消时机；停止连接时清理心跳、监听器、回调、stream 与执行器。不得吞掉 `CancellationException`。

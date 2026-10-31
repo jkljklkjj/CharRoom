@@ -2,6 +2,12 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import os
+import subprocess
+import sys
+from contextlib import redirect_stderr
+from io import StringIO
 
 
 def load(name):
@@ -14,9 +20,39 @@ def load(name):
 
 protocol = load("check-protocol-copies")
 reports = load("check-test-results")
+backend = load("checkout-backend")
 
 
 class CiCheckTest(unittest.TestCase):
+    def test_private_checkout_requires_credentials_before_running_git(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(backend.subprocess, "run") as run, redirect_stderr(StringIO()):
+            self.assertEqual(1, backend.checkout("backend"))
+            run.assert_not_called()
+
+    def test_private_checkout_uses_temporary_askpass_and_clean_url(self):
+        credentials = {"GITEE_USERNAME": "fixture-user", "GITEE_TOKEN": "fixture-token"}
+        helpers = []
+
+        def clone(command, env, check):
+            self.assertIn(backend.BACKEND_URL, command)
+            self.assertIn("credential.helper=", command)
+            self.assertEqual("0", env["GIT_TERMINAL_PROMPT"])
+            self.assertNotIn(credentials["GITEE_TOKEN"], repr(command))
+            helper = Path(env["GIT_ASKPASS"])
+            helpers.append(helper)
+            self.assertNotIn(credentials["GITEE_TOKEN"], helper.read_text(encoding="utf-8"))
+            for prompt, key in (("Username for URL", "GITEE_USERNAME"), ("Password for URL", "GITEE_TOKEN")):
+                response = real_run([sys.executable, str(helper), prompt], env=env,
+                                    capture_output=True, text=True, check=True)
+                self.assertEqual(credentials[key], response.stdout.strip())
+            return subprocess.CompletedProcess(command, 128)
+
+        real_run = subprocess.run
+        with patch.dict(os.environ, credentials), patch.object(backend.subprocess, "run", side_effect=clone):
+            self.assertEqual(128, backend.checkout("backend"))
+        self.assertTrue(helpers)
+        self.assertFalse(helpers[0].exists())
+
     def test_no_reports_all_skipped_or_failing_tests_cannot_pass(self):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)

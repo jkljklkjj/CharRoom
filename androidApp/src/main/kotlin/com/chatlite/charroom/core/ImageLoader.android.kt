@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
 import core.AtomicHistoryFile
 import core.ImageLoaderProvider
+import core.readImageResponseBytes
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -59,7 +60,10 @@ object AndroidImageLoader : ImageLoaderProvider {
             try {
                 connection.connectTimeout = 5000
                 connection.readTimeout = 10000
-                val bytes = connection.inputStream.use { it.readBytes() }
+                val bytes =
+                    connection.inputStream.use {
+                        it.readImageResponseBytes(connection.contentLengthLong)
+                    }
                 val options = BitmapFactory.Options()
                 if (targetSize != null) {
                     options.inJustDecodeBounds = true

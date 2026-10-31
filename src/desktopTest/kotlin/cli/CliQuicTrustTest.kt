@@ -43,8 +43,10 @@ private class FixtureCertificate(private val names: Collection<List<*>>) : java.
     override fun checkValidity(date: java.util.Date?) {}
     override fun getVersion() = 3
     override fun getSerialNumber() = java.math.BigInteger.ONE
+    @Deprecated("Legacy certificate API; use issuerX500Principal")
     override fun getIssuerDN(): java.security.Principal = javax.security.auth.x500.X500Principal("CN=fixture")
-    override fun getSubjectDN(): java.security.Principal = issuerDN
+    @Deprecated("Legacy certificate API; use subjectX500Principal")
+    override fun getSubjectDN(): java.security.Principal = javax.security.auth.x500.X500Principal("CN=fixture")
     override fun getNotBefore() = java.util.Date(0)
     override fun getNotAfter() = java.util.Date(Long.MAX_VALUE)
     override fun getTBSCertificate() = byteArrayOf()

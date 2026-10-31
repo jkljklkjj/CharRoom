@@ -27,10 +27,16 @@ jobs:
           path: CharRoom
           persist-credentials: false
       # Protocol fixtures and nginx contract tests read the adjacent backend.
-      - name: Checkout public backend contracts
+      - name: Check CI helper scripts
         working-directory: .
+        run: python3 -m unittest discover -s CharRoom/scripts/tests -p test_ci_checks.py
+      - name: Checkout private backend contracts
+        working-directory: .
+        env:
+          GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
-          git clone --depth 1 --branch main https://gitee.com/zhenye55/chat-room.git chat-room
+          python3 CharRoom/scripts/checkout-backend.py chat-room
           git -C chat-room rev-parse HEAD
       - uses: actions/setup-node@v4
         with:
@@ -41,7 +47,6 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Check all protocol copies before generation
         run: |
-          python3 -m unittest discover -s ../scripts/tests -p test_ci_checks.py
           python3 ../scripts/check-protocol-copies.py
       - name: Typecheck
         run: npm run typecheck
