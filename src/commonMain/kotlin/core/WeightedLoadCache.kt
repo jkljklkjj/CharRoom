@@ -7,8 +7,10 @@ import kotlinx.coroutines.sync.withPermit
 /** Byte-budgeted LRU; concurrent callers share a load without owning each other's cancellation. */
 internal class WeightedLoadCache<T : Any>(
     private val budget: Long,
+    private val maxEntries: Int = 256,
     private val weight: (T) -> Long,
 ) {
+    init { require(budget >= 0 && maxEntries > 0) }
     private val lock = Any()
     private val values = LinkedHashMap<String, Pair<T, Long>>(16, .75f, true)
     private val loads = HashMap<String, Deferred<T?>>()
@@ -51,7 +53,7 @@ internal class WeightedLoadCache<T : Any>(
             if (expected == generation && cost in 0..budget) {
                 values.put(key, value to cost)?.let { bytes -= it.second }
                 bytes += cost
-                while (bytes > budget) {
+                while (bytes > budget || values.size > maxEntries) {
                     val iterator = values.entries.iterator()
                     bytes -= iterator.next().value.second
                     iterator.remove()

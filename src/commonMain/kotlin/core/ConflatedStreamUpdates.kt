@@ -13,6 +13,7 @@ class ConflatedStreamUpdates(
 ) {
     private val pending = linkedMapOf<String, AgentSnapshot>()
     private val lock = Any()
+    private var generation = 0L
     private val completed = linkedSetOf<String>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -20,10 +21,12 @@ class ConflatedStreamUpdates(
         scope.launch {
             while (wake.receiveCatching().isSuccess) {
                 delay(interval)
-                val batch = synchronized(lock) { pending.values.toList().also { pending.clear() } }
+                val (expected, batch) = synchronized(lock) {
+                    generation to pending.values.toList().also { pending.clear() }
+                }
                 batch.forEach {
                     currentCoroutineContext().ensureActive()
-                    apply(it)
+                    if (synchronized(lock) { generation == expected }) apply(it)
                 }
             }
         }
@@ -43,6 +46,7 @@ class ConflatedStreamUpdates(
 
     fun clear() {
         synchronized(lock) {
+            generation++
             pending.clear()
             completed.clear()
         }

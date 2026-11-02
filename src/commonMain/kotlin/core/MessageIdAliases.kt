@@ -31,13 +31,16 @@ object MessageIdAliases {
         target: String,
         group: Boolean,
         clientIds: Collection<String>,
-    ): Map<String, Entry> =
-        journal(directory, target, group).readMany(clientIds).associate {
+    ): Map<String, Entry> {
+        if (clientIds.isEmpty()) return emptyMap()
+        return journal(directory, target, group).readMany(clientIds).associate {
             it.id to json.decodeFromString<Entry>(it.body!!)
         }
+    }
 
     /** Validate the entire batch, then durably commit aliases before changing any history rows. */
     fun recordAll(directory: File, target: String, group: Boolean, entries: Map<String, Entry>) {
+        if (entries.isEmpty()) return
         val rows = entries.map { (clientId, entry) ->
             require(
                 clientId.isNotBlank() &&

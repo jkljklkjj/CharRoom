@@ -9,6 +9,8 @@ export class ComposerDrafts {
   }
   edit(key: string, text: string, reply: ReplyDraft | null) {
     const previous = this.snapshot(key)
+    if (previous.text === text && previous.reply?.sender === reply?.sender &&
+      previous.reply?.content === reply?.content && previous.reply?.messageId === reply?.messageId) return
     this.drafts.set(key, { key, text, reply: reply ? { ...reply } : null, revision: previous.revision + 1 })
   }
   commit(snapshot: DraftSnapshot) {

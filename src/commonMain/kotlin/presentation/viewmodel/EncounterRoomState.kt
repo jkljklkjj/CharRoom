@@ -10,9 +10,10 @@ internal class EncounterRoomState(private val mutable: MutableStateFlow<SocialUi
     fun merge(room: EncounterRoom) {
         mutable.update { old ->
             val messages =
-                if (room.roomId == old.room.roomId && room.reason != "BLOCKED")
+                if (room.reason == "BLOCKED") emptyList()
+                else if (room.roomId != null && room.roomId == old.room.roomId)
                     (old.room.messages + room.messages)
-                        .distinctBy(EncounterMessage::seq)
+                        .associateBy(EncounterMessage::seq).values
                         .sortedBy(EncounterMessage::seq)
                 else room.messages
             old.copy(room = room.copy(messages = messages))

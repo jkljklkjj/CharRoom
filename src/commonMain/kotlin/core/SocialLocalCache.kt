@@ -21,6 +21,44 @@ data class SocialAnswerDraft(val day: String, val content: String, val revision:
 
 private data class SocialDirectoryPage(val savedAt: Long, val value: SocialDirectory, val size: Int)
 
+/** LRU page ownership and character accounting, independent of login and disk state. */
+private class SocialDirectoryPages(private val json: Json, private val clock: () -> Long) {
+    private val pages = linkedMapOf<SocialFilters, SocialDirectoryPage>()
+    private var characters = 0
+
+    fun clear() {
+        pages.clear()
+        characters = 0
+    }
+
+    fun get(key: SocialFilters): SocialDirectory? {
+        val page = pages[key] ?: return null
+        val age = clock() - page.savedAt
+        return if (age >= 0 && age < 20_000) {
+            pages.remove(key)
+            pages[key] = page
+            page.value
+        } else {
+            remove(key)
+            null
+        }
+    }
+
+    fun put(key: SocialFilters, value: SocialDirectory) {
+        val size = json.encodeToString(value).length
+        remove(key)
+        if (size <= 250_000) {
+            pages[key] = SocialDirectoryPage(clock(), value, size)
+            characters += size
+        }
+        while (pages.size > 8 || characters > 250_000) remove(pages.keys.first())
+    }
+
+    private fun remove(key: SocialFilters) {
+        pages.remove(key)?.let { characters -= it.size }
+    }
+}
+
 /**
  * One active login. Public pages stay in bounded memory; only own profile and draft reach disk.
  * Disk methods run on IO and use a separate lock; UI staging never waits for fsync. Pending logout
@@ -38,6 +76,12 @@ class SocialLocalCache(
     private val diskLock = Any()
     private val pendingDeletes = mutableSetOf<String>()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Called under diskLock; identical drafts do not need another durable replacement. */
+    private fun writeChanged(file: File, encoded: String) {
+        val unchanged = file.isFile && file.length() <= 250_000 && file.readText() == encoded
+        if (!unchanged) writeFile(file, encoded)
+    }
 
     private fun drainDeletes() {
         val accounts = synchronized(this) { pendingDeletes.toList() }
@@ -78,7 +122,7 @@ class SocialLocalCache(
     }
 
     inner class Session internal constructor(val account: String) {
-        private val pages = linkedMapOf<SocialFilters, SocialDirectoryPage>()
+        private val pages = SocialDirectoryPages(json, clock)
         private var stagedDraftVersion: String? = null
         private var stagedDraft: SocialAnswerDraft? = null
         private var clearedDraftVersion: String? = null
@@ -132,20 +176,12 @@ class SocialLocalCache(
 
         fun directory(key: SocialFilters): SocialDirectory? =
             synchronized(this@SocialLocalCache) {
-                if (!active) return@synchronized null
-                pages[key]?.takeIf { clock() - it.savedAt in 0..20_000 }?.value
+                if (active) pages.get(key) else null
             }
 
         fun putDirectory(key: SocialFilters, value: SocialDirectory, expected: Long) =
             synchronized(this@SocialLocalCache) {
-                if (active && expected == revision) {
-                    val size = json.encodeToString(value).length
-                    pages.remove(key)
-                    if (size <= 250_000) pages[key] = SocialDirectoryPage(clock(), value, size)
-                    while (pages.size > 8 || pages.values.sumOf { it.size } > 250_000) pages.remove(
-                        pages.keys.first()
-                    )
-                }
+                if (active && expected == revision) pages.put(key, value)
             }
 
         fun daily(): DailyQuestion? =
@@ -233,7 +269,7 @@ class SocialLocalCache(
                             day == today() &&
                             content.length <= 500
                     }
-                if (valid) writeFile(file("draft"), encoded)
+                if (valid) writeChanged(file("draft"), encoded)
             }
         }
 

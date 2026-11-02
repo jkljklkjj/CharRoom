@@ -3,6 +3,7 @@ import store from '../store'
 import { actEncounter, getEncounter } from '../api/social'
 import type { EncounterState, EncounterAction } from '../types/social'
 import {encounterPollDelay} from '../utils/businessPolling'
+import {mergeEncounterMessages} from '../utils/encounterMessages'
 
 export function useEncounter(initial?: EncounterState) {
   const room = ref<EncounterState>(initial || { state: 'IDLE', messages: [] })
@@ -23,10 +24,7 @@ export function useEncounter(initial?: EncounterState) {
     void poll()
   }
   function merge(next: EncounterState) {
-    const previous = next.roomId && next.roomId === room.value.roomId && next.reason !== 'BLOCKED' ? room.value.messages : []
-    const messages = new Map(previous.map(message => [message.seq, message]))
-    for (const message of next.messages || []) messages.set(message.seq, message)
-    room.value = { ...next, messages: [...messages.values()].sort((a, b) => a.seq - b.seq) }
+    room.value = { ...next, messages: mergeEncounterMessages(room.value, next) }
   }
   async function poll() {
     if(disposed||!visible()||!store.state.token)return

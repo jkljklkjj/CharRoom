@@ -33,7 +33,8 @@ export class ContactDirectorySync {
       this.scopeKey=scope.key; this.value=null; this.hydrated=false; this.checkedAt=-Infinity; this.mutation++
     }
     if (this.flight?.key === scope.key) return this.flight.promise
-    if (!force && this.ports.now()-this.checkedAt < 15000) return Promise.resolve()
+    const sinceCheck = this.ports.now() - this.checkedAt
+    if (!force && sinceCheck >= 0 && sinceCheck < 15000) return Promise.resolve()
     const flight = {key:scope.key,promise:Promise.resolve()}
     flight.promise = this.run(scope).finally(()=>{if(this.flight===flight)this.flight=null})
     this.flight=flight

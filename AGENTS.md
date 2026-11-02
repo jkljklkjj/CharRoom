@@ -98,6 +98,8 @@ Agent 结构化卡片的后续设计见 [交互卡片方案](docs/design/AGENT-C
 
 ## 已知基线
 
+- 二十项业务边界、资源预算与可读性改进及跨端验证见 [本轮清单](docs/development/OPTIMIZATION-PASS-20.md)。
+
 社交发现与资料卡：`component/social/SocialScreen.kt` → `presentation/viewmodel/SocialViewModel.kt` → `data/repository/SocialRepository.kt`；Web 独立实现。入口、权限契约和验证见 [社交发现](docs/development/SOCIAL-DISCOVERY.md)。
 
 2026-10-23 审查时当前工作区的两个 Wrapper 文件处于已删除状态，客户端测试目录未发现测试源码；Web 构建也有既存错误。详见 [审查快照](../docs/architecture/2026-10-23-现状审查.md)。每次任务重新验证，不把这个快照当成永久事实。

@@ -11,6 +11,7 @@ export class SocialViewCache {
   private scope=''
   private revision=0
   private pages=new Map<string,Entry>()
+  private characters=0
   private search:DiscoveryFilters={q:'',tag:'',channel:'all'}
   constructor(private readonly now=Date.now,private readonly maxPages=8,private readonly maxCharacters=250000){}
   activate(accountId:string,session:number){
@@ -20,7 +21,11 @@ export class SocialViewCache {
   }
   capture():Token{return {scope:this.scope,revision:this.revision}}
   isCurrent(token:Token){return token.scope===this.scope&&token.revision===this.revision}
-  invalidate(){this.pages.clear();this.revision++}
+  invalidate(){this.pages.clear();this.characters=0;this.revision++}
+  private remove(key:string){
+    const entry=this.pages.get(key)
+    if(entry){this.characters-=entry.size;this.pages.delete(key)}
+  }
   clear(){this.invalidate();this.scope='';this.search={q:'',tag:'',channel:'all'}}
   filters(token:Token){return this.isCurrent(token)?{...this.search}:{q:'',tag:'',channel:'all'}}
   rememberFilters(token:Token,filters:DiscoveryFilters){if(this.isCurrent(token))this.search={...filters}}
@@ -28,21 +33,22 @@ export class SocialViewCache {
     if(!this.isCurrent(token))return
     const entry=this.pages.get(key),now=this.now()
     if(!entry||entry.kind!==kind)return
-    if(now-entry.at>=20000||now<entry.at||(kind==='daily'&&entry.day!==beijingDay(now))){this.pages.delete(key);return}
+    if(now-entry.at>=20000||now<entry.at||(kind==='daily'&&entry.day!==beijingDay(now))){this.remove(key);return}
     this.pages.delete(key);this.pages.set(key,entry)
     return {data:clone(entry.data as Pages[K]),scrollTop:entry.scrollTop}
   }
   put<K extends keyof Pages>(token:Token,key:string,kind:K,data:Pages[K]){
     if(!this.isCurrent(token))return false
-    const value=clone(data),size=JSON.stringify(value).length
-    this.pages.delete(key)
+    const encoded=JSON.stringify(data),size=encoded.length
+    this.remove(key)
     if(size>this.maxCharacters)return false
+    const value=JSON.parse(encoded) as Pages[K]
     const now=this.now()
     this.pages.set(key,{kind,data:value,at:now,day:beijingDay(now),scrollTop:0,size})
-    let total=[...this.pages.values()].reduce((sum,page)=>sum+page.size,0)
-    while(this.pages.size>this.maxPages||total>this.maxCharacters){
+    this.characters+=size
+    while(this.pages.size>this.maxPages||this.characters>this.maxCharacters){
       const oldest=this.pages.keys().next().value!
-      total-=this.pages.get(oldest)!.size;this.pages.delete(oldest)
+      this.remove(oldest)
     }
     return true
   }

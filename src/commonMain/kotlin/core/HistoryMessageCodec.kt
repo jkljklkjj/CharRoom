@@ -18,6 +18,7 @@ internal class HistoryMessageCodec(
         isGroup: Boolean,
         rows: List<IndexedHistoryJournal.Row>,
     ): List<Any> {
+        if (rows.isEmpty()) return emptyList()
         val decoded = rows.map {
             jsonToMessage(objectMapper.readTree(it.body!!) as ObjectNode, isGroup)
         }

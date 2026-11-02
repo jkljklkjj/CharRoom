@@ -24,10 +24,13 @@ export class IncrementalVirtualLayout {
   private tree:number[]=[0]
   private sizes:number[]=[]
   private indices=new Map<string,number>()
+  private searchStep=1
   constructor(private readonly estimate=100){}
   reset(keys:readonly string[],heights:ReadonlyMap<string,number>) {
     this.indices.clear();this.sizes=keys.map((key,index)=>{this.indices.set(key,index);return heights.get(key)??this.estimate})
     this.tree=[0,...this.sizes]
+    this.searchStep=1
+    while(this.searchStep*2<=this.sizes.length)this.searchStep*=2
     for(let i=1;i<this.tree.length;i++){const parent=i+(i&-i);if(parent<this.tree.length)this.tree[parent]+=this.tree[i]}
   }
   offsetAt(end:number){let sum=0;for(let i=Math.min(Math.max(0,end),this.sizes.length);i>0;i-=i&-i)sum+=this.tree[i];return sum}
@@ -35,12 +38,13 @@ export class IncrementalVirtualLayout {
   update(key:string,height:number){
     const index=this.indices.get(key)
     if(index===undefined||!Number.isFinite(height)||height<=0)return
-    const delta=height-this.sizes[index];this.sizes[index]=height
+    const delta=height-this.sizes[index]
+    if(delta===0)return
+    this.sizes[index]=height
     for(let i=index+1;i<this.tree.length;i+=i&-i)this.tree[i]+=delta
   }
   indexAt(position:number){
-    let index=0,sum=0,step=1
-    while(step*2<=this.sizes.length)step*=2
+    let index=0,sum=0,step=this.searchStep
     for(;step>0;step>>=1){const next=index+step;if(next<this.tree.length&&sum+this.tree[next]<=position){index=next;sum+=this.tree[next]}}
     return Math.min(index,Math.max(0,this.sizes.length-1))
   }
