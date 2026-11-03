@@ -58,3 +58,18 @@ test('structured data contains no unsupported search action or operating systems
   assert.ok(!data.potentialAction)
   assert.ok(!html.includes('iOS'))
 })
+
+
+test('search icons use explicit raster declarations and ICO includes a 48px frame', async () => {
+  const icons = [...html.matchAll(/<link rel="icon"[^>]*>/g)].map(match => match[0]);
+  assert.equal(icons.length, 4);
+  assert.ok(icons.every(icon => /type="image\/(?:png|x-icon)"/.test(icon)));
+  assert.ok(icons.some(icon => icon.includes('sizes="48x48"') && icon.includes('/favicon-48x48.png')));
+  const sharp = require('sharp');
+  const image = await sharp(path.resolve(__dirname, '../public/favicon-48x48.png')).metadata();
+  assert.equal(image.width, 48);
+  assert.equal(image.height, 48);
+  const ico = fs.readFileSync(path.resolve(__dirname, '../public/favicon.ico'));
+  const sizes = Array.from({length: ico.readUInt16LE(4)}, (_, i) => [ico[6 + i * 16], ico[7 + i * 16]]);
+  assert.ok(sizes.some(([width, height]) => width === 48 && height === 48));
+});

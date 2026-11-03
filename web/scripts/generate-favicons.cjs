@@ -52,6 +52,7 @@ async function main() {
 
   await renderPng(16, 'favicon-16x16.png');
   await renderPng(32, 'favicon-32x32.png');
+  await renderPng(48, 'favicon-48x48.png');
   await renderPng(180, 'apple-touch-icon.png');
 
   const socialPreviewBuffer = await sharp(Buffer.from(createSocialPreviewSvg()))
@@ -62,10 +63,11 @@ async function main() {
   const icoBuffer = await pngToIco([
     path.join(publicDir, 'favicon-16x16.png'),
     path.join(publicDir, 'favicon-32x32.png'),
+    path.join(publicDir, 'favicon-48x48.png'),
   ]);
 
   await fs.writeFile(path.join(publicDir, 'favicon.ico'), icoBuffer);
-  console.log('Generated favicon.ico, favicon-16x16.png, favicon-32x32.png, apple-touch-icon.png');
+  console.log('Generated favicon.ico, favicon-16x16.png, favicon-32x32.png, favicon-48x48.png, apple-touch-icon.png');
 }
 
 main().catch((error) => {
