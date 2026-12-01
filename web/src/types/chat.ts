@@ -42,6 +42,7 @@ export interface Group {
   id: Id
   name?: string
   groupName?: string
+  description?: string
 }
 export interface ConversationState {
   lastIncomingMessageTime: number

@@ -30,6 +30,16 @@
         </div>
       </div>
     </div>
+    <div v-if="removal" class="modal-overlay" @click.self="removal = undefined">
+      <div ref="removalDialog" class="modal-content confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="remove-message-title" tabindex="-1">
+        <h3 id="remove-message-title">{{ $t('journey.removeLocal') }}</h3>
+        <p>{{ $t('journey.removeLocalHint') }}</p>
+        <div class="confirm-actions">
+          <button class="btn cancel" @click="removal = undefined">{{ $t('chat.cancel') }}</button>
+          <button class="btn danger" :disabled="removing" @click="removeLocalMessage">{{ $t('journey.removeLocal') }}</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 聊天消息列表：只显示当前会话的消息 -->
     <VirtualMessageList :key="readingKey" class="messages" ref="virtualList" v-if="currentChatId !== null" :items="currentMessages" @scroll="onMessageScroll" v-slot="{ item: m, index }">
@@ -78,6 +88,10 @@
     <div v-else-if="currentChatId !== null && !currentMessages.length" class="history-feedback" role="status">{{ $t('sync.historyEmpty') }}</div>
     <button v-if="store.state.historySyncError" class="history-sync-feedback" @click="emit('retry-history')">{{ $t('sync.historySyncFailed') }}</button>
     <span v-else-if="store.state.historySyncing && currentMessages.length" class="history-sync-feedback" role="status">{{ $t('sync.refreshing') }}</span>
+    <details v-if="historyRange && currentChatId !== null && !store.state.historySyncing && !store.state.historySyncError" class="history-range">
+      <summary>{{ $t('journey.historyRange', historyRange) }}</summary>
+      <p>{{ $t('journey.historyOlder') }}</p>
+    </details>
     <!-- 消息上下文菜单 -->
     <button v-if="newMessageCount || store.state.historyHasNewer" class="jump-latest" @click="jumpLatest">{{ store.state.historyHasNewer ? $t('polish.latestMessages') : $t('polish.newMessages', { count: newMessageCount }) }} ↓</button>
     <div v-if="showContextMenu" class="context-menu" :style="{ left: contextMenuPos.x + 'px', top: contextMenuPos.y + 'px' }">
@@ -85,7 +99,7 @@
       <div class="menu-item" @click="shareMessage" v-if="canShare">{{ $t('chat.context.share') }}</div>
       <div class="menu-item" @click="replyMessage">{{ $t('chat.context.reply') }}</div>
       <div class="menu-item" @click="forwardMessage">{{ $t('chat.context.forward') }}</div>
-      <div class="menu-item danger" v-if="selectedMessage?.user === SELF_USER" @click="deleteMessage">{{ $t('chat.context.delete') }}</div>
+      <button type="button" class="menu-item danger" v-if="selectedMessage?.user === SELF_USER && selectedMessage.messageId && selectedMessage.isSent !== 'sending' && selectedMessage.isSent !== 'failed'" @click="confirmRemoveLocal">{{ $t('journey.removeLocal') }}</button>
     </div>
 
     <!-- 转发选择弹窗 -->
@@ -143,6 +157,7 @@
       </div>
 
       <button v-if="uploading" type="button" @click="cancelUpload">{{ $t('composer.cancelUpload') }}</button>
+      <button v-if="canSuggestGreeting" type="button" class="cancel-btn greeting" @click="prefillGreeting">{{ $t('journey.suggestGreeting') }}</button>
       <form class="composer" @submit.prevent="send">
         <textarea
           v-model="text"
@@ -154,7 +169,7 @@
           @input="autoResize"
           @focus="onInputFocus"
         ></textarea>
-        <button class="send" type="submit" :disabled="!text.trim() || sendingCurrent">{{ $t('chat.send') }}</button>
+        <button class="send" type="submit" :disabled="props.chatUnavailable || !text.trim() || sendingCurrent">{{ $t('chat.send') }}</button>
       </form>
     </div>
   </div>
@@ -162,6 +177,7 @@
 
 <script setup lang="ts">
 const emit=defineEmits<{ 'retry-history': [] }>()
+const props = defineProps<{ historyWindowEnd?: number; chatUnavailable?: boolean }>()
 import {ConversationId} from '../utils/conversationId'
 import { chatTargetId, sidebarUsers } from '../utils/contactDirectory'
 import SocialProfileCard from './SocialProfileCard.vue'
@@ -183,9 +199,13 @@ import { MSG_TYPE } from '../proto/constants'
 
 const store = useStore()
 const infoDialog = ref<HTMLElement | null>(null), deleteDialog = ref<HTMLElement | null>(null), forwardDialog = ref<HTMLElement | null>(null)
+const removalDialog = ref<HTMLElement | null>(null)
+const removal = ref<{ message: ChatMessage; group: boolean }>()
+const removing = ref(false)
 useDialog(infoDialog, () => { showInfoModal.value = false })
 useDialog(deleteDialog, () => { showDeleteConfirm.value = false })
 useDialog(forwardDialog, () => { forwardDialogOpen.value = false })
+useDialog(removalDialog, () => { removal.value = undefined })
 // 注入 store 引用给 chatSocket（替代 window.__chatStore hack）
 chatSocket.setStore(store)
 
@@ -193,7 +213,13 @@ chatSocket.setStore(store)
 const now = ref(Date.now())
 let relTimeTimer: ReturnType<typeof setTimeout> | undefined
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const historyRange = computed(() => {
+  const end = props.historyWindowEnd
+  if (!end || !Number.isFinite(end)) return null
+  const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' })
+  return { from: format.format(end - 7 * 24 * 60 * 60 * 1000), to: format.format(end) }
+})
 const draftVersion = ref(0)
 const draftKey = () => `${store.state.accountId}:${currentChatId.value}`
 const text = computed({
@@ -209,6 +235,14 @@ function cancelUpload() { uploads.get(draftKey())?.abort() }
 const virtualList = ref<InstanceType<typeof VirtualMessageList> | null>(null)
 const msgList = computed(() => virtualList.value?.element ?? null)
 const messageInput = ref<HTMLTextAreaElement | null>(null)
+const canSuggestGreeting = computed(() => currentChatId.value !== null && !isGroupChat.value
+  && Number(chatTargetId(currentChatId.value)) !== AGENT_USER_ID && !props.chatUnavailable
+  && !store.state.historyLoading && !store.state.historySyncing && !currentMessages.value.length && !text.value)
+function prefillGreeting() {
+  if (!canSuggestGreeting.value) return
+  text.value = t('journey.greeting')
+  void nextTick(() => messageInput.value?.focus())
+}
 const isDragOver = ref(false)
 const showContextMenu = ref(false)
 const contextMenuPos = ref({ x: 0, y: 0 })
@@ -511,7 +545,7 @@ function onInputFocus() {
 
 async function send() {
   const snapshot = drafts.snapshot(draftKey()), target = currentChatId.value
-  if (!snapshot.text.trim() || target == null || submitting.value.has(snapshot.key)) return
+  if (props.chatUnavailable || !snapshot.text.trim() || target == null || submitting.value.has(snapshot.key)) return
   const owner = String(store.state.accountId || ''), group = isGroupChat.value, session = sessionEpoch.capture()
   submitting.value.add(snapshot.key)
   const localId = 'local_' + globalThis.crypto.randomUUID(), timestamp = Date.now()
@@ -542,6 +576,7 @@ async function send() {
  * 重试发送失败的消息。
  */
 async function retryMessage(m: ChatMessage) {
+  if (props.chatUnavailable) return
   if (!m.text || !m.messageId) return
   const group = m.groupId != null || isGroupChat.value
   const to = m.groupId != null ? ConversationId.group(m.groupId).key : m.targetId != null ? ConversationId.privateChat(m.targetId).key : currentChatId.value
@@ -641,7 +676,7 @@ const MAX_IMAGE_DIM = 1920 // 图片最长边
 async function handleFileUpload(file: File) {
   const target = currentChatId.value, group = isGroupChat.value, owner = String(store.state.accountId || '')
   const key = draftKey(), session = sessionEpoch.capture()
-  if (target == null || !owner || uploads.has(key)) return
+  if (props.chatUnavailable || target == null || !owner || uploads.has(key)) return
   if (file.size > MAX_FILE_SIZE) { toast.error(t('chat.fileTooLarge', { size: (file.size / 1024 / 1024).toFixed(1) })); return }
   const controller = new AbortController()
   const onLogout = () => controller.abort()
@@ -781,11 +816,23 @@ async function doForward(target: User) {
   }
 }
 
-// 删除消息（仅自己的消息）
-function deleteMessage() {
+function confirmRemoveLocal() {
   if (!selectedMessage.value) return
-  store.deleteMessage(selectedMessage.value, isGroupChat.value)
+  removal.value = { message: selectedMessage.value, group: isGroupChat.value }
   closeContextMenu()
+}
+
+async function removeLocalMessage() {
+  if (!removal.value || removing.value) return
+  const { message, group } = removal.value
+  const session = sessionEpoch.capture()
+  removing.value = true
+  try {
+    await store.deleteMessage(message, group)
+    if (session.isCurrent()) removal.value = undefined
+  } catch {
+    if (session.isCurrent()) toast.error(t('journey.actionFailed'))
+  } finally { removing.value = false }
 }
 
 // 键盘快捷键处理
@@ -800,6 +847,11 @@ function handleKeydown(e: KeyboardEvent) {
 </script>
 
 <style scoped>
+.history-range{padding:4px 16px;color:var(--muted);font-size:12px}
+.history-range summary{cursor:pointer}
+.history-range p{margin:4px 0}
+.greeting{margin:4px 16px}
+button.menu-item{display:block;width:100%;border:0;background:transparent;text-align:left;font:inherit}
 .chat-wrap{display:flex;flex-direction:column;height:100%}
 .chat-top{padding:12px 16px;border-bottom:1px solid var(--surface-border);font-weight:600}
 .messages{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-behavior:auto;padding:24px;background:var(--bg);display:flex;flex-direction:column;gap:12px}

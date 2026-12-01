@@ -7,7 +7,7 @@ function fixture() {
  const uploaded = new Promise(resolve => { finish = resolve })
  const sent = [], saved = [], errors = [], session = new AbortController()
  let current = true
- const context = { currentChatId: { value: 'user:42' }, isGroupChat: { value: false },
+ const context = { props: {}, currentChatId: { value: 'user:42' }, isGroupChat: { value: false },
    store: { state: { accountId: '1' }, addMessage: async m => saved.push(m), addGroupMessage: async m => saved.push(m), updateMessageStatus() {} },
    draftKey: () => '1:' + context.currentChatId.value, sessionEpoch: { capture: () => ({ signal: session.signal, isCurrent: () => current }) },
    uploads: new Map(), uploading: { value: false }, MAX_FILE_SIZE: 10485760, AbortController,

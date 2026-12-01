@@ -3,7 +3,13 @@
     <!-- SSR 与客户端共用真实认证入口，验证完成只切换面板内容。 -->
     <LoginRegister v-if="loading || !store.state.token || !store.state.loginValid" :verifying="loading" @logged="onLogged" />
 
-    <div v-else class="app-main" :class="{ 'mobile-view': isMobile }">
+    <div v-else class="session-main">
+      <div v-if="connectionState !== 'ready'" class="connection-notice" role="status">
+        <span>{{ $t(`journey.connection.${connectionState}`) }}</span>
+        <a v-if="connectionState === 'unsupported'" href="/#downloads">{{ $t('home.hero.downloadClient') }}</a>
+        <button v-else-if="connectionState === 'disconnected'" class="cancel-btn" @click="retryConnection">{{ $t('journey.reconnect') }}</button>
+      </div>
+      <div class="app-main" :class="{ 'mobile-view': isMobile }">
       <!-- 移动端视图 -->
       <template v-if="isMobile">
         <!-- 好友列表视图 -->
@@ -14,6 +20,7 @@
           @user-selected="onUserSelected"
           @open-settings="showSettings = true"
           @open-discovery="showSocial = true"
+          @open-contacts="openContactActions"
         />
 
         <!-- 聊天视图 -->
@@ -23,15 +30,16 @@
             <button class="back-btn" @click="backToList">{{ $t('app.back') }}</button>
             <div class="chat-title">{{ currentChatName }}</div>
           </div>
-          <ChatWindow class="chat" @retry-history="syncAllConversations" />
+          <ChatWindow class="chat" :history-window-end="historyWindowEnd" :chat-unavailable="connectionState === 'unsupported'" @retry-history="syncAllConversations" />
         </div>
       </template>
 
       <!-- 桌面端视图 -->
       <template v-else>
-        <SidebarUsers v-model:tab="sidebarTab" v-model:query="sidebarQueries[sidebarTab]" class="sidebar" @open-settings="showSettings = true" @open-discovery="showSocial = true" />
-        <ChatWindow class="chat" @retry-history="syncAllConversations" />
+        <SidebarUsers v-model:tab="sidebarTab" v-model:query="sidebarQueries[sidebarTab]" class="sidebar" @open-settings="showSettings = true" @open-discovery="showSocial = true" @open-contacts="openContactActions" />
+        <ChatWindow class="chat" :history-window-end="historyWindowEnd" :chat-unavailable="connectionState === 'unsupported'" @retry-history="syncAllConversations" />
       </template>
+      </div>
     </div>
 
     <div v-if="showSettings" class="settings-overlay" @click.self="closeSettings">
@@ -93,14 +101,16 @@
   </div>
   <TokenQuotaDialog v-if="showQuota" @close="showQuota = false" />
   <SocialHub v-if="showSocial && store.state.loginValid" :initial-tab="socialInitialTab" @close="showSocial = false; socialInitialTab = 'people'" @chat="onSocialChat" />
+  <ContactActionsDialog v-if="contactActions && store.state.loginValid" :key="`${store.state.accountId}:${contactActions.kind}:${contactActions.id}`"
+    :kind="contactActions.kind" :initial-id="contactActions.id" @close="closeContactActions" @friend-chat="onSocialChat" @group-chat="onGroupChat" />
 </template>
 
 <script setup lang="ts">
 import type { MessageWrapper } from '../proto/messages'
-import type { Id, TimeValue, User } from '../types/chat'
+import type { Group, Id, TimeValue, User } from '../types/chat'
 import type { Tokens } from '../types/api'
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ensureLocale } from '../i18n'
 import LoginRegister from '../components/LoginRegister.vue'
@@ -129,6 +139,9 @@ import { AGENT_USER_ID } from '../constants'
 import { theme, setTheme, initTheme } from '../utils/theme'
 import { hasUsableAccessToken, readAccessSession, persistAccessSession } from '../services/accessSession'
 import { refreshSession } from '../api/http'
+import ContactActionsDialog from '../components/ContactActionsDialog.vue'
+import { inviteQuery, type InviteKind } from '../utils/contactInvite'
+import { isWebTransportSupported } from '../services/transport/TransportFactory'
 import '../styles/app-controls.css'
 import '../styles/social.css'
 
@@ -148,6 +161,7 @@ function normalizeTimestamp(raw: TimeValue | null | undefined) {
 
 const store = useStore()
 const router = useRouter()
+const route = useRoute()
 const { t, locale } = useI18n()
 
 // 移动端适配
@@ -159,9 +173,45 @@ const currentChatName = ref('')
 const showSettings = ref(false)
 const showSocial = ref(false)
 const socialInitialTab = ref<'people' | 'me'>('people')
+const contactActions = ref<{ kind: InviteKind; id: string }>()
+const connectionState = ref<'connecting' | 'ready' | 'disconnected' | 'unsupported'>('connecting')
+let connectionNoticeTimer: ReturnType<typeof setTimeout> | undefined
+const historyWindowEnd = ref<number>()
+
+function openContactActions(kind: InviteKind, id = '') { contactActions.value = { kind, id } }
+function closeContactActions() {
+  contactActions.value = undefined
+  const { friend, group, ...rest } = route.query
+  if (friend !== undefined || group !== undefined) void router.replace({ query: rest })
+}
+watch([() => store.state.loginValid, () => route.query], ([valid, query]) => {
+  if (!valid) {
+    contactActions.value = undefined
+    connectionState.value = 'connecting'
+    historyWindowEnd.value = undefined
+    return
+  }
+  const invite = inviteQuery(query)
+  if (invite.friend) openContactActions('friend', invite.friend)
+  else if (invite.group) openContactActions('group', invite.group)
+}, { immediate: true })
+watch([connectionState, () => store.state.loginValid], ([phase, valid]) => {
+  clearTimeout(connectionNoticeTimer)
+  if (phase === 'connecting' && valid) {
+    connectionNoticeTimer = setTimeout(() => { connectionState.value = 'disconnected' }, 15000)
+  }
+})
+
+function onGroupChat(group: Group) {
+  const user: User = { id: group.id, username: group.name || group.groupName || String(group.id), conversationKind: 'group' }
+  store.setSelectedChat(ConversationId.group(group.id).key)
+  closeContactActions()
+  onUserSelected(user)
+}
 
 function onSocialChat(profile: SocialProfile) {
   if (profile.relation !== 'FRIEND') return
+  if (contactActions.value) closeContactActions()
   const user = { id: profile.id, username: profile.username, name: profile.username, avatarUrl: profile.avatarUrl, signature: profile.signature }
   store.mergeUsers([user]); store.setSelectedChat(ConversationId.privateChat(profile.id).key); showSocial.value = false; socialInitialTab.value = 'people'; onUserSelected(user)
 }
@@ -350,7 +400,10 @@ async function syncAllConversations() {
       await api.confirmOfflineMessages(receivedIds)
       if (!session.isCurrent() || String(store.state.accountId) !== accountId) return
       await store.rebuildConversationStates(true)
-      if (!page.hasMore) return
+      if (!page.hasMore) {
+        historyWindowEnd.value = page.windowEnd
+        return
+      }
       if (!page.nextId || page.nextTimestamp == null ||
           (page.nextId === request.afterId && page.nextTimestamp === request.afterTimestamp)) {
         throw new Error('Recent history cursor did not advance')
@@ -365,13 +418,25 @@ async function syncAllConversations() {
 
 /** 建立 WebTransport 连接 */
 function connectChat(token: string, accountId: Id) {
+  if (!isWebTransportSupported()) {
+    connectionState.value = 'unsupported'
+    return
+  }
+  connectionState.value = 'connecting'
   const session = sessionEpoch.capture()
   const isCurrent = () => session.isCurrent() && String(store.state.accountId) === String(accountId)
   const transportConfig = siteConfig.TRANSPORT || {}
   const host = 'quic.chatlite.xin'
   const port = transportConfig.port || 8080
   return chatSocket.connect(host, port, token, String(accountId), {
-    onAuthenticated:()=>{if(isCurrent())void refreshContacts()},
+    onopen: () => { if (isCurrent()) connectionState.value = 'connecting' },
+    onclose: () => { if (isCurrent()) connectionState.value = 'disconnected' },
+    onerror: () => { if (isCurrent()) connectionState.value = 'disconnected' },
+    onAuthenticated: () => {
+      if (!isCurrent()) return
+      connectionState.value = 'ready'
+      void refreshContacts()
+    },
     onmessage: async msg => { if (isCurrent()) await handleIncomingMessage(msg) },
     onAuthFailed: async (_reason, rejectedToken) => {
       if (!isCurrent()) return false
@@ -388,29 +453,19 @@ function connectChat(token: string, accountId: Id) {
         if (friend) {
           store.addUser(friend)
           invalidateContacts()
-          toast.success(t('chat.friendAccepted') || '好友已添加')
+          toast.success(t('journey.friendAccepted'))
 
-          // 自动发送欢迎消息给新好友
-          try {
-            const welcomeText = '你好！我们已经是好友了，快来聊天吧 👋'
-            await chatSocket.sendWrapper({
-              type: MSG_TYPE.CHAT,
-              chat: {
-                targetClientId: Number(accepterId),
-                content: welcomeText,
-                timestamp: Date.now(),
-                messageId: 'local_' + globalThis.crypto.randomUUID()
-              }
-            })
-          } catch (e) {
-            console.debug('发送欢迎消息失败:', e)
-          }
         }
       } catch (e) {
         console.warn('获取新好友信息失败:', e)
       }
     }
   })
+}
+
+function retryConnection() {
+  if (!store.state.token || !store.state.accountId) return
+  void Promise.resolve(connectChat(store.state.token, store.state.accountId)).catch(() => {})
 }
 
 /** 清除本地登录状态 */
@@ -463,6 +518,7 @@ function persistTokens(accessToken: string, refreshToken: string) {
 /** 恢复本地会话；REST 与 LOGIN 仍独立执行服务端鉴权。 */
 async function initUserSession(accessToken: string, refreshToken: string) {
   clearAgentStreams()
+  historyWindowEnd.value = undefined
   sessionEpoch.renew()
   chatSocket.close()
   stopFriendRequestPolling()
@@ -503,7 +559,11 @@ async function initUserSession(accessToken: string, refreshToken: string) {
         if (!isCurrent()) return
         if (friend) store.addUser(friend)
       }
-      if (isCurrent()) { invalidateContacts(); await api.markFriendNotificationsRead() }
+      if (isCurrent()) {
+        invalidateContacts()
+        toast.success(t('journey.friendAccepted'))
+        await api.markFriendNotificationsRead()
+      }
     }
   }, isCurrent, (name, error) => console.warn('Session initialization task failed:', name, error))
   startFriendRequestPolling()
@@ -635,6 +695,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearTimeout(connectionNoticeTimer)
   clearInterval(directoryTimer)
   window.removeEventListener('contacts-changed',invalidateContacts)
   window.removeEventListener('online',onBusinessResume)
@@ -652,6 +713,9 @@ onUnmounted(() => {
 <style scoped>
 /* 高度跟随 body 内容盒；文档滚动由初始 HTML 和 App.vue 统一管理。 */
 .app-wrap{height:100%;display:flex;flex-direction:column}
+.session-main{display:flex;flex:1;min-height:0;flex-direction:column}
+.connection-notice{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--surface-border);font-size:13px}
+.connection-notice a{color:var(--action)}
 .app-main{display:flex;flex:1;min-height:0}
 .sidebar{width:300px;flex-shrink:0;border-right:1px solid var(--surface-border);background:var(--bg)}
 .chat{flex:1;display:flex;flex-direction:column;min-width:0}

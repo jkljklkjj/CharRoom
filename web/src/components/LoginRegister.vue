@@ -34,7 +34,8 @@ import BrandMark from './BrandMark.vue'
 import ConversationPreview from './ConversationPreview.vue'
 import type { Tokens } from '../types/api'
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { inviteQuery } from '../utils/contactInvite'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
 import { useStore } from '../store'
@@ -50,6 +51,7 @@ const emailError = ref('')
 const isRegister = ref(false)
 const store = useStore()
 const router = useRouter()
+const route = useRoute()
 
 const emit = defineEmits<{ logged: [tokens: Tokens] }>()
 
@@ -120,7 +122,7 @@ async function doRegister() {
     // 本地记录冷却到期时间（120s），用于前端倒计时显示
     try { localStorage.setItem('verify:email:cooldown:' + account.value, String(Date.now() + 120000)); } catch (e) {}
     store.setPendingRegister({ email: account.value, password: password.value })
-    router.push({ name: 'Verify' })
+    router.push({ name: 'Verify', query: inviteQuery(route.query) })
   } else {
     toast.error(result.error || t('login.verificationSentFailed'))
   }

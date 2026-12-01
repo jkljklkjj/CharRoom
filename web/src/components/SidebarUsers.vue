@@ -18,6 +18,10 @@
         :aria-selected="tab === item" :tabindex="tab === item ? 0 : -1" aria-controls="sidebar-panel"
         @click="emit('update:tab', item)" @keydown="onTabKeydown($event, item)">{{ $t(`sidebar.${item}`) }}</button>
     </div>
+    <div class="contact-actions" v-if="tab === 'contacts'">
+      <button type="button" class="cancel-btn" @click="emit('open-contacts', 'friend')">{{ $t('journey.addFriend') }}</button>
+      <button type="button" class="cancel-btn" @click="emit('open-contacts', 'group')">{{ $t('journey.groups') }}</button>
+    </div>
     <form class="search-bar" role="search" @submit.prevent="submitSearch">
       <input ref="searchInput" type="search" enterkeyhint="search" :value="query" :aria-label="$t(tab === 'contacts' ? 'sidebar.searchContacts' : 'sidebar.searchMessages')"
         @compositionstart="searchComposing = true" @compositionend="finishSearchComposition"
@@ -60,14 +64,6 @@
       </div>
     </div>
 
-    <!-- 搜索结果名片：先看资料，再在名片里决定是否加好友 -->
-    <div v-if="previewUser" class="profile-preview-overlay" @click.self="closePreview">
-      <div ref="previewDialog" class="profile-preview" role="dialog" aria-modal="true" :aria-label="previewUser.username" tabindex="-1">
-        <button class="profile-preview-close" :aria-label="$t('social.close')" @click="closePreview">×</button>
-        <SocialProfileCard :user-id="String(previewUser.id)" @chat="onPreviewChat" @blocked="closePreview" @changed="onPreviewChanged" />
-      </div>
-    </div>
-
     <span v-if="store.state.directoryPhase === 'refreshing'" class="directory-feedback" role="status">{{ $t('sync.refreshing') }}</span>
     <button v-else-if="store.state.directoryPhase === 'stale'" class="directory-feedback" @click="refreshContacts(true)">{{ $t('sync.stale') }}</button>
     <div ref="directoryPanel" id="sidebar-panel" class="directory-panel" role="tabpanel" :aria-labelledby="`sidebar-tab-${tab}`" :aria-busy="friendsLoading" @scroll="onDirectoryScroll">
@@ -84,7 +80,7 @@
       <div v-else-if="friendsError && !visibleCount" class="contacts-empty" role="alert"><p>{{ $t('social.failed') }}</p><button class="cancel-btn" @click="loadFriends">{{ $t('polish.retry') }}</button></div>
       <div v-else-if="!visibleCount" class="contacts-empty" role="status">
         <p>{{ $t(query.trim() ? 'sidebar.noMatches' : tab === 'messages' && allUsers.length ? 'sidebar.emptyConversations' : 'polish.emptyContacts') }}</p>
-        <button class="cancel-btn" @click="query.trim() ? emit('update:query', '') : tab === 'messages' && allUsers.length ? emit('update:tab', 'contacts') : emit('open-discovery')">{{ $t(query.trim() ? 'sidebar.clearSearch' : tab === 'messages' && allUsers.length ? 'sidebar.openContacts' : 'social.discover') }}</button>
+        <button class="cancel-btn" @click="query.trim() ? emit('update:query', '') : tab === 'messages' && allUsers.length ? emit('update:tab', 'contacts') : emit('open-contacts', 'friend')">{{ $t(query.trim() ? 'sidebar.clearSearch' : tab === 'messages' && allUsers.length ? 'sidebar.openContacts' : 'journey.addFriend') }}</button>
       </div>
       <ul v-else class="users-list virtual-contacts" :aria-label="$t(`sidebar.${tab}`)">
         <li role="presentation" aria-hidden="true" :style="{height:`${directoryLayout.offsets[directoryRange.start]}px`}"></li>
@@ -135,7 +131,6 @@ import { useI18n } from 'vue-i18n'
 import { useStore } from '../store'
 import api, { UserSearchRateLimitError, USER_SEARCH_PAGE_SIZE, USER_SEARCH_MAX_PAGE } from '../api'
 import AppIcon from './AppIcon.vue'
-import SocialProfileCard from './SocialProfileCard.vue'
 import BrandMark from './BrandMark.vue'
 import { useDialog } from '../composables/useDialog'
 import chatSocket from '../services/chatSocket'
@@ -145,9 +140,10 @@ import { contactDirectory, contactName, filterContacts, filterContactDirectory, 
 import { pickDailyGreeting } from '../utils/dailyGreeting'
 import { sessionEpoch } from '../services/sessionEpoch'
 import { contactSearchBudget } from '../services/contactSearchBudget'
+import type { InviteKind } from '../utils/contactInvite'
 
 const props = defineProps<{ tab: SidebarTab; query: string }>()
-const emit = defineEmits<{ 'user-selected': [user: User]; 'open-settings': []; 'open-discovery': []; 'update:tab': [tab: SidebarTab]; 'update:query': [query: string] }>()
+const emit = defineEmits<{ 'user-selected': [user: User]; 'open-settings': []; 'open-discovery': []; 'open-contacts': [kind: InviteKind, id?: string]; 'update:tab': [tab: SidebarTab]; 'update:query': [query: string] }>()
 const tabs: SidebarTab[] = ['messages', 'contacts']
 
 const store = useStore()
@@ -390,29 +386,6 @@ function remoteHint(user: User): string | null {
   return t('sidebar.userSearchViewCard')
 }
 
-// 点搜索结果先看名片：资料确认无误后，在名片里点"加为好友"发申请
-const previewUser = ref<User | null>(null)
-const previewDialog = ref<HTMLElement | null>(null)
-useDialog(previewDialog, () => closePreview())
-function openPreview(user: User) {
-  previewUser.value = user
-}
-function closePreview() {
-  previewUser.value = null
-}
-function onPreviewChat(profile: { id: string; username: string }) {
-  const user: User = { id: profile.id, username: profile.username }
-  store.mergeUsers([user])
-  closePreview()
-  select(user)
-}
-// 名片里加了好友/拉黑后：刷新联系人并重跑当前搜索，状态行跟着更新
-async function onPreviewChanged() {
-  await refreshContacts(true)
-  if (props.query.trim() && props.tab === 'contacts') {
-    await runRemoteSearch(true)
-  }
-}
 const visibleCount = computed(() => sections.value.reduce((total, section) => total + section.users.length, 0))
 const directoryPanel=ref<HTMLElement|null>(null),directoryTop=ref(0),directoryHeight=ref(700)
 const rows=computed(()=>contactRows(sections.value))
@@ -479,8 +452,8 @@ import { toast } from '../utils/toast'
 
 function select(u: User) {
   if (Date.now() < suppressClickUntil) return
-  // 搜索结果里"还不是好友的人"：先打开名片，加好友在名片里操作
-  if (remoteState.value.has(String(u.id))) { openPreview(u); return }
+  const match = remoteState.value.get(String(u.id))
+  if (match && match.relation !== 'FRIEND') { emit('open-contacts', 'friend', String(u.id)); return }
   store.setSelectedChat(ConversationId.forContact(u).key)
   emit('user-selected', u)
 
@@ -520,7 +493,9 @@ async function loadFriendRequests() {
 }
 
 async function handleAccept(userId: Id) {
+  const session = sessionEpoch.capture()
   const friend = await api.acceptFriend(userId)
+  if (!session.isCurrent()) return
   if (friend) {
     toast.success(t('sidebar.frAccepted'))
     // 移除已处理的申请
@@ -528,21 +503,6 @@ async function handleAccept(userId: Id) {
     // 增量添加新好友（不重新请求整个列表）
     store.addUser(friend)
 
-    // 自动发送欢迎消息给新好友
-    try {
-      const welcomeText = '你好！我们已经是好友了，快来聊天吧 👋'
-      await chatSocket.sendWrapper({
-        type: MSG_TYPE.CHAT,
-        chat: {
-          targetClientId: Number(userId),
-          content: welcomeText,
-          timestamp: Date.now(),
-          messageId: 'local_' + Date.now()
-        }
-      })
-    } catch (e) {
-      console.debug('发送欢迎消息失败:', e)
-    }
   } else {
     toast.error(t('sidebar.frAcceptFailed'))
   }
@@ -599,6 +559,7 @@ function loadFriends() { return refreshContacts() }
 </script>
 
 <style scoped>
+.contact-actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 10px}
 .users-wrap{position:relative;height:100%;min-height:0;display:flex;flex-direction:column}
 .users-header{display:flex;align-items:center;justify-content:space-between;padding:16px 12px 8px;gap:8px}
 .sidebar-brand{text-decoration:none}.directory-greeting{padding:19px 20px 22px}.directory-greeting h1{font-size:20px;line-height:1.5;letter-spacing:-.03em;font-weight:600;margin:0 0 5px}.directory-greeting p{margin:0;color:var(--muted);font-size:12px}
@@ -615,10 +576,6 @@ function loadFriends() { return refreshContacts() }
 
 .sidebar-tabs button:focus-visible,.user-row:focus-visible{outline:2px solid var(--accent-2);outline-offset:-2px}
 .user-search-feedback{display:block;margin:-4px 12px 8px;font-size:12px;color:var(--muted)}
-.profile-preview-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.4)}
-.profile-preview{position:relative;width:min(420px,100%);max-height:calc(100dvh - 48px);overflow:auto;background:var(--panel);border:1px solid var(--surface-border);border-radius:18px;box-shadow:0 24px 60px rgba(52,43,37,.24)}
-.profile-preview-close{position:absolute;top:8px;right:8px;width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:inherit;font-size:20px;cursor:pointer;z-index:1}
-.profile-preview-close:hover{background:var(--hover)}
 .user-search-feedback.error{color:#b53b27}
 .remote-more{display:block;margin:4px auto 16px;padding:8px 18px;border:1px solid var(--surface-border);border-radius:10px;background:var(--panel);color:var(--text-secondary);font:inherit;font-size:13px;cursor:pointer}
 .remote-more:disabled{opacity:.5;cursor:not-allowed}

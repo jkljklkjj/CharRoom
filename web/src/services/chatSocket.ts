@@ -124,6 +124,10 @@ export async function connect(hostname: string, port: number, token: string, use
     throw new Error(i18n.global.t('error.webTransportNotSupported'))
   }
 
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
   authenticated = false
   const generation = ++connectionGeneration
   stopReconnect = false
@@ -204,7 +208,10 @@ export async function connect(hostname: string, port: number, token: string, use
     await connection.connect(finalUrl, token)
     return generation === connectionGeneration ? connection : null
   } catch (e) {
-    if (generation === connectionGeneration && !stopReconnect) scheduleReconnect(hostname, port, token, userId)
+    if (generation === connectionGeneration && !stopReconnect) {
+      handlers.onerror?.(e)
+      scheduleReconnect(hostname, port, token, userId)
+    }
     console.error('❌ 连接失败:', e)
     throw e
   }

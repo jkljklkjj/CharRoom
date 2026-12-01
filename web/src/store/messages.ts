@@ -451,25 +451,18 @@ export function trimGroupMessages(max: number) {
   }
 }
 
-export function deleteMessage(message: ChatMessage, isGroup = false) {
+export async function deleteMessage(message: ChatMessage, isGroup = false) {
+  const session = sessionEpoch.capture()
+  const owner = state.accountId
+  const chatId = isGroup ? `group:${message.groupId}` : getPrivateConversationId(message)
+  if (!owner || !chatId || !message.messageId) return
+  await dbDeleteMessage(owner, chatId, message.messageId)
+  if (!session.isCurrent() || owner !== state.accountId) return
   if(message.messageId)conversationViews.updateAll(rows=>rows.filter(row=>row.messageId!==message.messageId))
-  const byId = message && message.messageId
-    ? (m: ChatMessage) => m.messageId !== message.messageId
-    : (m: ChatMessage) => m !== message
+  const byId = (m: ChatMessage) => m.messageId !== message.messageId
   if (isGroup) {
     state.groupMessages = state.groupMessages.filter(byId)
   } else {
     state.messages = state.messages.filter(byId)
-  }
-  // 同步删除 IndexedDB 中的持久化消息，避免刷新后复活
-  if (state.accountId && message && message.messageId) {
-    const chatId = isGroup
-      ? `group:${message.groupId}`
-      : getPrivateConversationId(message)
-    if (chatId) {
-      dbDeleteMessage(state.accountId, chatId, message.messageId).catch(e =>
-        console.warn('[MessageDB] 删除消息失败:', e)
-      )
-    }
   }
 }

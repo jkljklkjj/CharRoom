@@ -28,7 +28,8 @@
 import { toast } from '../utils/toast'
 import BrandMark from '../components/BrandMark.vue'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { inviteQuery } from '../utils/contactInvite'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
 import { useStore } from '../store'
@@ -36,6 +37,7 @@ import { useStore } from '../store'
 const { t } = useI18n()
 const code = ref('')
 const router = useRouter()
+const route = useRoute()
 const store = useStore()
 const email = ref('')
 let password = ''
@@ -47,7 +49,7 @@ onMounted(() => {
   const pending = store.state.pendingRegister
   if (!pending || !pending.email || !pending.password) {
     toast.warning(t('verify.noPendingInfo'))
-    router.push({ name: 'WebApp' })
+    router.push({ name: 'WebApp', query: inviteQuery(route.query) })
     return
   }
   email.value = pending.email
@@ -76,7 +78,7 @@ async function submit() {
     if (result.ok) {
       toast.success(t('verify.success'))
       store.clearPendingRegister()
-      router.push({ name: 'WebApp' })
+      router.push({ name: 'WebApp', query: inviteQuery(route.query) })
     } else {
       toast.error(result.error || t('verify.failed'))
     }

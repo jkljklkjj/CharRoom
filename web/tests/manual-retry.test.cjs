@@ -4,7 +4,7 @@ test('manual retry preserves message identity and reply metadata', async () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/components/ChatWindow.vue'), 'utf8')
   const start = source.indexOf('async function retryMessage('), end = source.indexOf('// 处理粘贴事件', start)
   const sent = []
-  const context = { currentChatId: { value: '42' }, isGroupChat: { value: false }, AGENT_USER_ID: 0,
+  const context = { props: {}, currentChatId: { value: '42' }, isGroupChat: { value: false }, AGENT_USER_ID: 0,
     MSG_TYPE: { CHAT: 3, GROUP_CHAT: 4, AGENT_CHAT: 5 }, chatTargetId: Number, store: { state: { accountId: 'A' }, updateMessageStatus() {} },
     chatSocket: { sendWrapper: async wrapper => { sent.push(wrapper) }, retryWrapper: async wrapper => { sent.push(wrapper) } },
     toast: { info() {}, error() {} }, t: key => key, normalizeTimeValue: value => Number(value) || 0, console }
