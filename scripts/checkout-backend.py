@@ -22,7 +22,7 @@ else:
 def checkout(destination):
     environment = os.environ.copy()
     if not all(environment.get(key) for key in ("GITEE_USERNAME", "GITEE_TOKEN")):
-        print("::error::Private backend checkout requires Actions secrets GITEE_USERNAME and GITEE_TOKEN. "
+        print("::error::Private backend checkout requires Actions variable GITEE_USERNAME and secret GITEE_TOKEN. "
               "Fork/Dependabot PRs do not receive normal repository secrets.", file=sys.stderr)
         return 1
     with tempfile.TemporaryDirectory(prefix="backend-askpass-") as folder:

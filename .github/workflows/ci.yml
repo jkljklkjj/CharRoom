@@ -33,7 +33,7 @@ jobs:
       - name: Checkout private backend contracts
         working-directory: .
         env:
-          GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+          GITEE_USERNAME: ${{ vars.GITEE_USERNAME }}
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
           python3 CharRoom/scripts/checkout-backend.py chat-room

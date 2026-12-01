@@ -22,10 +22,10 @@
 
 ## 私有后端仓库的 CI 凭证
 
-Web 契约测试需要相邻的私有 Gitee `chat-room` 仓库，GitHub 的 `GITHUB_TOKEN` 不能替代 Gitee 凭证。在客户端 GitHub 仓库 Settings → Secrets and variables → Actions → Repository secrets 中配置：
+Web 契约测试需要相邻的私有 Gitee `chat-room` 仓库，GitHub 的 `GITHUB_TOKEN` 不能替代 Gitee 凭证。在客户端 GitHub 仓库 Settings → Secrets and variables → Actions 中配置：
 
-- `GITEE_USERNAME`：拥有后端仓库读取权限的 Gitee 用户名。
-- `GITEE_TOKEN`：该账号可用于 HTTPS Git 读取此私有仓库的访问令牌，使用最小可用权限。
+- Variables → `GITEE_USERNAME`：拥有后端仓库读取权限的 Gitee 用户名，例如 `zhenye55`。
+- Secrets → `GITEE_TOKEN`：该账号可用于 HTTPS Git 读取此私有仓库的访问令牌，使用最小可用权限。
 
 `scripts/checkout-backend.py` 只在克隆步骤通过环境变量和临时 GIT_ASKPASS 提供凭证，禁用交互与持久化 credential helper，克隆完成或失败后删除临时助手。令牌不进入 URL、命令行参数或助手文件；不要把真实凭证写入脚本或提交。缺少凭证会明确失败，不能跳过契约检查后宣称 Web 全部通过。
 
