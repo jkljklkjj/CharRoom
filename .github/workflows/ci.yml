@@ -18,6 +18,8 @@ jobs:
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      CHARROOM_CLIENT_ONLY: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') && '1' || '0' }}
     defaults:
       run:
         working-directory: CharRoom/web
@@ -31,6 +33,7 @@ jobs:
         working-directory: .
         run: python3 -m unittest discover -s CharRoom/scripts/tests -p test_ci_checks.py
       - name: Checkout private backend contracts
+        if: env.CHARROOM_CLIENT_ONLY != '1'
         working-directory: .
         env:
           GITEE_USERNAME: ${{ vars.GITEE_USERNAME }}
@@ -47,16 +50,24 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Check all protocol copies before generation
         run: |
-          python3 ../scripts/check-protocol-copies.py
+          if [ "$CHARROOM_CLIENT_ONLY" = 1 ]; then
+            python3 ../scripts/check-protocol-copies.py --backend ..
+          else
+            python3 ../scripts/check-protocol-copies.py
+          fi
       - name: Typecheck
         run: npm run typecheck
-      - name: Offline tests including backend protocol fixtures
+      - name: Offline Web tests
         run: npm test
       - name: Production build with SSR
         run: npm run build
       - name: Check generated protocol outputs remain current
         run: |
-          python3 ../scripts/check-protocol-copies.py
+          if [ "$CHARROOM_CLIENT_ONLY" = 1 ]; then
+            python3 ../scripts/check-protocol-copies.py --backend ..
+          else
+            python3 ../scripts/check-protocol-copies.py
+          fi
           git diff --exit-code -- src/proto public/proto
 
   jvm:

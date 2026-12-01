@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const config = require('../site.routes.json')
 const { resourceCatalog, catalogPaths } = require('../scripts/resource-catalog.cjs')
+const { gatewayConfigs } = require('./backend-contract.cjs')
 
 test('catalog retains the AI Catalog 1.0 root required by older Lighthouse validators', () => {
   const catalog = resourceCatalog()
@@ -32,8 +33,8 @@ test('catalog discovery supports current ARD and legacy catalog scanners', () =>
   const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8')
   assert.match(html, /<link rel="ard" href="\/\.well-known\/ard\.json"/)
   assert.match(html, /<link rel="ai-catalog" href="\/\.well-known\/ai-catalog\.json"/)
-  for (const file of ['../nginx.conf', '../../../chat-room/docker/nginx/nginx.conf.template']) {
-    const nginx = fs.readFileSync(path.resolve(__dirname, file), 'utf8')
+  for (const file of gatewayConfigs) {
+    const nginx = fs.readFileSync(file, 'utf8')
     assert.match(nginx, /location ~ \^\/\(\?:\\\.well-known\/\(\?:ard\|ai-catalog\)\|ai-catalog\)\\\.json\$/)
     assert.match(nginx, /default_type application\/json;/)
     assert.match(nginx, /error_page 404 = @catalog_not_found;/)

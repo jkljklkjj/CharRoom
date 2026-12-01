@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const config = require('../site.routes.json')
 const { renderHead, sitemap } = require('../scripts/site-seo.cjs')
+const { gatewayConfigs } = require('./backend-contract.cjs')
 const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8')
 
 test('every known application route has explicit initial SEO metadata', () => {
@@ -13,7 +14,7 @@ test('every known application route has explicit initial SEO metadata', () => {
 })
 
 test('static Nginx routes include account recovery and unknown URLs cannot fall back to the homepage', () => {
-  for (const file of [path.resolve(__dirname, '../nginx.conf'), path.resolve(__dirname, '../../../chat-room/docker/nginx/nginx.conf.template')]) {
+  for (const file of gatewayConfigs) {
     const source = fs.readFileSync(file, 'utf8')
     assert.ok(source.includes('verify|reset|admin'))
     assert.ok(source.includes('try_files $uri/index.html =404;'))

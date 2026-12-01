@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 BACKEND_URL = "https://gitee.com/zhenye55/chat-room.git"
+BACKEND_COMMIT = "a68c8d5c7dc9c9a58c31592f21670e1e55934d47"
 ASKPASS = """#!/usr/bin/env python3
 import os
 import sys
@@ -21,20 +22,28 @@ else:
 
 def checkout(destination):
     environment = os.environ.copy()
-    if not all(environment.get(key) for key in ("GITEE_USERNAME", "GITEE_TOKEN")):
-        print("::error::Private backend checkout requires Actions variable GITEE_USERNAME and secret GITEE_TOKEN. "
-              "Fork/Dependabot PRs do not receive normal repository secrets.", file=sys.stderr)
+    credentials = {key: environment.pop(key, "") for key in ("GITEE_USERNAME", "GITEE_TOKEN")}
+    if not all(credentials.values()):
+        print("::error::Private backend checkout requires Actions variable GITEE_USERNAME and secret GITEE_TOKEN.",
+              file=sys.stderr)
         return 1
+    git = ["git", "-C", str(destination)]
+    result = subprocess.run(["git", "init", str(destination)], env=environment, check=False)
+    if result.returncode:
+        return result.returncode
     with tempfile.TemporaryDirectory(prefix="backend-askpass-") as folder:
         helper = Path(folder) / "askpass.py"
         helper.write_text(ASKPASS, encoding="utf-8")
         helper.chmod(0o700)
-        environment.update(GIT_ASKPASS=str(helper), GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+        fetch_environment = dict(environment, **credentials, GIT_ASKPASS=str(helper),
+                                 GIT_TERMINAL_PROMPT="0", LC_ALL="C")
         result = subprocess.run(
-            ["git", "-c", "credential.helper=", "clone", "--depth", "1", "--branch", "main",
-             BACKEND_URL, str(destination)], env=environment, check=False,
+            [*git, "-c", "credential.helper=", "fetch", "--depth", "1", BACKEND_URL, BACKEND_COMMIT],
+            env=fetch_environment, check=False,
         )
-    return result.returncode
+    if result.returncode:
+        return result.returncode
+    return subprocess.run([*git, "checkout", "--detach", BACKEND_COMMIT], env=environment, check=False).returncode
 
 
 if __name__ == "__main__":

@@ -7,8 +7,8 @@ const vm = require('node:vm')
 const protobuf = require('protobufjs')
 
 const web = path.resolve(__dirname, '..')
-const backend = path.resolve(web, '../../chat-room/src/main/proto/message.proto')
-const serverRoot = protobuf.loadSync(backend)
+const { messageProto } = require('./backend-contract.cjs')
+const serverRoot = protobuf.loadSync(messageProto)
 const ServerWrapper = serverRoot.lookupType('com.chatlite.proto.MessageWrapper')
 const types = serverRoot.lookupEnum('com.chatlite.proto.MessageWrapperType').values
 const agentTypes = serverRoot.lookupEnum('com.chatlite.proto.AgentStreamType').values
@@ -17,7 +17,7 @@ const wire = object => {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
 }
 
-test('central protocol constants match every backend enum value', async () => {
+test('central protocol constants match every fixture enum value', async () => {
   const constants = new vm.SourceTextModule(readTs(path.join(web, 'src/proto/constants.ts')))
   await constants.link(() => { throw new Error('protocol constants must have no runtime dependencies') })
   await constants.evaluate()
@@ -46,7 +46,7 @@ async function client() {
   return { context, codec: codec.namespace, codecModule: codec, constantsModule }
 }
 
-test('backend CHAT decodes with numeric enums and exact int64 identifiers', async () => {
+test('server CHAT decodes with numeric enums and exact int64 identifiers', async () => {
   const { codec } = await client()
   const message = await codec.decodeMessage(wire({ type: types.CHAT, chat: {
     userId: '9007199254740993', targetClientId: '42', content: 'contract fixture',
@@ -57,7 +57,7 @@ test('backend CHAT decodes with numeric enums and exact int64 identifiers', asyn
   assert.equal(message.chat.seqId, '9007199254740995')
 })
 
-test('Web can encode decimal-string IDs for the current backend', async () => {
+test('Web encodes decimal-string IDs using the message schema', async () => {
   const { codec } = await client()
   const message = ServerWrapper.decode(new Uint8Array(await codec.encodeMessage({ type: types.CHAT,
     chat: { targetClientId: '9007199254740993', timestamp: 1792800000000, content: 'fixture' } })))
@@ -121,6 +121,7 @@ test('Worker uses the same numeric enum and int64 contract', async () => {
 
 test('real decoded CHAT reaches the UI and only a successful server ACK marks sent', async () => {
   const { context, codecModule, constantsModule } = await client()
+  context.console = { ...console, debug() {}, info() {}, log() {} }
   context.document = { visibilityState: 'visible' }
   const statuses = [], received = [], cursorWrites = [], syncRequests = [], canonicalWrites = [], confirmedIds = []
   const store = { state: { accountId: '42', users: [{ id: '41' }] },
@@ -235,7 +236,7 @@ test('ACK retains the client request ID and decodes an optional canonical server
 
 
 test('an older protobuf reader ignores the new ACK field without losing request correlation', () => {
-  const schema = fs.readFileSync(backend, 'utf8').replace(/^.*optional string serverMessageId = 9;.*$/m, '')
+  const schema = fs.readFileSync(messageProto, 'utf8').replace(/^.*optional string serverMessageId = 9;.*$/m, '')
   const oldRoot = protobuf.parse(schema).root
   oldRoot.loadSync(path.join(web, 'src/proto/agent_stream.proto'))
   const oldType = oldRoot.lookupType('com.chatlite.proto.MessageWrapper')

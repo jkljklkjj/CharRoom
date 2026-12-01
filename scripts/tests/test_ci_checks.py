@@ -33,9 +33,14 @@ class CiCheckTest(unittest.TestCase):
         credentials = {"GITEE_USERNAME": "fixture-user", "GITEE_TOKEN": "fixture-token"}
         helpers = []
 
-        def clone(command, env, check):
+        def fetch(command, env, check):
+            if "init" in command:
+                return subprocess.CompletedProcess(command, 0)
             self.assertIn(backend.BACKEND_URL, command)
             self.assertIn("credential.helper=", command)
+            self.assertRegex(command[-1], r"^[0-9a-f]{40}$")
+            self.assertIn("fetch", command)
+            self.assertNotIn("main", command)
             self.assertEqual("0", env["GIT_TERMINAL_PROMPT"])
             self.assertNotIn(credentials["GITEE_TOKEN"], repr(command))
             helper = Path(env["GIT_ASKPASS"])
@@ -48,10 +53,24 @@ class CiCheckTest(unittest.TestCase):
             return subprocess.CompletedProcess(command, 128)
 
         real_run = subprocess.run
-        with patch.dict(os.environ, credentials), patch.object(backend.subprocess, "run", side_effect=clone):
+        with patch.dict(os.environ, credentials), patch.object(backend.subprocess, "run", side_effect=fetch):
             self.assertEqual(128, backend.checkout("backend"))
         self.assertTrue(helpers)
         self.assertFalse(helpers[0].exists())
+
+    def test_success_checks_out_the_same_pinned_commit_without_askpass(self):
+        credentials = {"GITEE_USERNAME": "fixture-user", "GITEE_TOKEN": "fixture-token"}
+        with patch.dict(os.environ, credentials, clear=True), patch.object(backend.subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0)
+            self.assertEqual(0, backend.checkout("backend"))
+        init, fetch, checkout = run.call_args_list
+        self.assertIn("init", init.args[0])
+        self.assertEqual(fetch.args[0][-1], checkout.args[0][-1])
+        self.assertIn("--detach", checkout.args[0])
+        for local_call in (init, checkout):
+            self.assertNotIn("GITEE_USERNAME", local_call.kwargs["env"])
+            self.assertNotIn("GITEE_TOKEN", local_call.kwargs["env"])
+            self.assertNotIn("GIT_ASKPASS", local_call.kwargs["env"])
 
     def test_no_reports_all_skipped_or_failing_tests_cannot_pass(self):
         with tempfile.TemporaryDirectory() as folder:

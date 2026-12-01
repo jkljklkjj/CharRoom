@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { loadTs } = require('./helpers.cjs')
+const { backendGateway, clientOnly, gatewayConfigs } = require('./backend-contract.cjs')
 const config = require('../site.routes.json')
 
 test('public breadcrumbs use canonical URLs and translations, and never describe private pages', async () => {
@@ -31,8 +32,8 @@ test('AI-facing site guide has current repositories and no removed transport or 
 })
 
 test('explicit index.html URLs redirect without intercepting internal Nginx index resolution', () => {
-  for (const file of ['../nginx.conf', '../../../chat-room/docker/nginx/nginx.conf.template']) {
-    const nginx = fs.readFileSync(path.resolve(__dirname, file), 'utf8')
+  for (const file of gatewayConfigs) {
+    const nginx = fs.readFileSync(file, 'utf8')
     assert.ok(nginx.includes('absolute_redirect off;'))
     assert.ok(nginx.includes('$request_uri ~ "^/index\\.html(?:\\?|$)"'))
     assert.ok(nginx.includes('(?<static_index_route>features|faq|compare|app|verify|reset|admin|copilot)'))
@@ -60,7 +61,7 @@ test('standalone utility HTML excludes itself from indexing before JavaScript ru
   assert.ok(!docs.includes('站点验证页'))
 })
 
-test('gateway serves build-time metadata without stale HTML substitutions', () => {
-  const nginx = fs.readFileSync(path.resolve(__dirname, '../../../chat-room/docker/nginx/nginx.conf.template'), 'utf8')
+test('gateway serves build-time metadata without stale HTML substitutions', { skip: clientOnly }, () => {
+  const nginx = fs.readFileSync(backendGateway, 'utf8')
   assert.ok(!/\bsub_filter(?:_|\s)|\$seo_/.test(nginx))
 })
