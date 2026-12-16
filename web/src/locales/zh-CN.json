@@ -1,4 +1,20 @@
 {
+  "groupAsk": {
+    "title": "问群聊",
+    "trialScope": "试用版查阅当前群最近 60 条消息中的文字。提问后，相关群消息会交给 AI 生成答案，答案只显示给你。",
+    "question": "你想找什么？",
+    "submit": "提问",
+    "sample": "上次我们聊到哪了？",
+    "loading": "正在查找并整理群聊记录…",
+    "noEvidence": "这段群聊记录里没有找到足够依据。可以试着补上话题或人名。",
+    "checked": "本次查阅了 {count} 条文字消息。",
+    "sources": "引用的群消息",
+    "openSource": "查看原消息",
+    "openingSource": "正在读取原消息…",
+    "context": "原消息与上下文",
+    "sourceUnavailable": "暂时无法读取这条原消息。",
+    "failed": "暂时无法生成答案，请稍后重试。"
+  },
   "journey": {
     "addFriend": "添加好友",
     "friendAccepted": "好友已添加",

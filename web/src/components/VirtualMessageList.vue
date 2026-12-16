@@ -131,7 +131,16 @@ function scrollToBottom() {
   el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
   top.value = el.scrollTop
 }
-defineExpose({ element, captureReading, restoreReading, scrollToBottom })
+function scrollToMessage(id: string) {
+  const el = element.value
+  const index = props.items.findIndex(message => message.messageId === id)
+  if (!el || index < 0) return false
+  followingBottom = false
+  el.scrollTop = Math.max(0, layout.value.offsetAt(index) - Math.round(el.clientHeight / 3))
+  top.value = el.scrollTop
+  return true
+}
+defineExpose({ element, captureReading, restoreReading, scrollToBottom, scrollToMessage })
 </script>
 
 <style scoped>

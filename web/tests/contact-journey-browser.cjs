@@ -18,6 +18,8 @@ let friendRequested = false, friends = false, groupCreated = false, groupRequest
 const memberships = id => groupCreated && (id === owner || groupApproved) ? [group] : []
 const other = id => id === owner ? guest : owner
 const historyEnd = Date.now()
+const olderSource = { id: '810', seqId: '10', senderId: String(owner), timestamp: historyEnd - 90_000, text: '提议先读第三章。' }
+const recentSource = { id: '811', seqId: '11', senderId: String(owner), timestamp: historyEnd - 30_000, text: '最后定了先读第四章，周五再讨论。' }
 
 function response(pathname, method, body, id) {
   if (pathname === '/api/cluster/owner') return { ownerGatewayId: 'fixture', ownerEndpoint: '', gateways: [{ gatewayId: 'fixture' }] }
@@ -25,7 +27,9 @@ function response(pathname, method, body, id) {
   if (pathname === '/api/users/online-status') return {}
   if (pathname === '/api/contacts/snapshot') return { version: [friends, groupCreated, groupApproved].join(),
     unchanged: false, users: friends ? [user(other(id))] : [], groups: memberships(id) }
-  if (pathname === '/api/messages/recent') return { messages: [], windowEnd: historyEnd, hasMore: false }
+  if (pathname === '/api/messages/recent') return { messages: groupApproved && id === guest
+    ? [{ ...recentSource, message: recentSource.text, conversationId: `group:${groupId}` }] : [],
+  windowEnd: historyEnd, hasMore: false }
   if (pathname === '/api/social/profiles/' + other(id)) return {
     ...user(other(id)), id: String(other(id)), bio: 'Optional fixture biography', interests: [],
     detailsVisible: true, cover: 'sunset', relation: friends ? 'FRIEND' : id === guest && friendRequested ? 'PENDING' : 'STRANGER'
@@ -65,6 +69,12 @@ function response(pathname, method, body, id) {
     groupApproved = true
     return true
   }
+  if (pathname === `/api/groups/${groupId}/history-assistant`) {
+    assert.equal(id, guest)
+    const answer = body.text === '找一条不存在的消息' ? '' : '先读第四章，周五讨论。'
+    return { answer, sources: answer ? [olderSource, recentSource] : [], examined: 2 }
+  }
+  if (pathname === `/api/groups/${groupId}/history-assistant/context`) return [olderSource, recentSource]
   return []
 }
 
@@ -101,7 +111,10 @@ async function fixturePage(browser, origin, id, supported = true) {
     sessionStorage.setItem('charroom_token', 'e30.' + claims + '.fixture')
     localStorage.setItem('locale', 'zh-CN')
     window.fixtureFrames = []
-    if (!enabled) { delete globalThis.WebTransport; return }
+    if (!enabled) {
+      Object.defineProperty(globalThis, 'WebTransport', { value: undefined })
+      return
+    }
     globalThis.WebTransport = class {
       constructor() {
         this.ready = Promise.resolve()
@@ -230,7 +243,39 @@ async function main() {
     await button(b, modal + ' button', '刷新入群状态')
     await button(b, modal + ' button', '进入群聊')
     await b.waitForFunction(name => document.querySelector('.chat-top-title')?.textContent === name, {}, group.name)
+    phase = 'asking about group history and opening a source absent from the current window'
+    await button(b, '.group-history-action button', '问群聊')
+    await button(b, '.history-assistant button', '上次我们聊到哪了？')
+    await b.waitForSelector('.assistant-answer', { visible: true })
+    assert.equal(await b.$eval('.assistant-answer', node => node.textContent), '先读第四章，周五讨论。')
+    await b.click('.source-list li:first-child button')
+    await b.waitForSelector('.quoted-source', { visible: true })
+    assert.match(await b.$eval('.quoted-source', node => node.textContent), /先读第三章/)
+    await b.$eval('#history-question', node => {
+      node.value = '找一条不存在的消息'
+      node.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await button(b, '.history-assistant button', '提问')
+    await b.waitForFunction(() => document.querySelector('.assistant-answer')?.textContent.includes('没有找到足够依据'))
+    assert.equal(await b.$('.source-list'), null)
+    phase = 'jumping to an original message in the group timeline'
+    await b.goto(origin + '/app')
+    await b.waitForSelector('#sidebar-tab-contacts', { visible: true })
+    await b.click('#sidebar-tab-contacts')
+    await b.waitForSelector(`[data-contact-id="group:${groupId}"]`, { visible: true })
+    await b.click(`[data-contact-id="group:${groupId}"]`)
+    phase = 'locating the hydrated group history'
+    await b.waitForFunction(text => document.querySelector('.messages')?.textContent.includes(text), {}, recentSource.text)
+    phase = 'opening the cited message directly in the virtual list'
+    await button(b, '.group-history-action button', '问群聊')
+    await button(b, '.history-assistant button', '上次我们聊到哪了？')
+    await b.waitForSelector('.source-list li:nth-child(2) button', { visible: true })
+    await b.click('.source-list li:nth-child(2) button')
+    await b.waitForSelector('.active-history-source', { visible: true })
+    assert.match(await b.$eval('.active-history-source', node => node.textContent), /最后定了先读第四章/)
+    await b.waitForSelector('.history-assistant', { hidden: true })
     console.log('Contact journey passed: unsupported browser, optional profile, explicit greeting, local removal, history range, group invitation and approval')
+    console.log('Group history assistant passed: bounded answer, exact source context, no evidence, and timeline jump')
   } catch (error) {
     throw new Error(phase, { cause: error })
   } finally { await browser.close() }

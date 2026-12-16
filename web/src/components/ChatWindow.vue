@@ -11,6 +11,12 @@
         </div>
       </div>
     </header>
+    <div v-if="isGroupChat && currentChatId !== null" class="group-history-action">
+      <button type="button" class="cancel-btn" @click="showGroupHistoryAssistant = true">{{ $t('groupAsk.title') }}</button>
+    </div>
+    <GroupHistoryAssistant v-if="showGroupHistoryAssistant && isGroupChat && currentChatId !== null" :key="readingKey"
+      :group-id="String(chatTargetId(currentChatId))" :locate="locateGroupSource" :sender="senderName"
+      @close="showGroupHistoryAssistant = false" />
 
     <!-- 好友信息弹窗 -->
     <div v-if="showInfoModal" class="modal-overlay" @click="showInfoModal = false">
@@ -43,7 +49,7 @@
 
     <!-- 聊天消息列表：只显示当前会话的消息 -->
     <VirtualMessageList :key="readingKey" class="messages" ref="virtualList" v-if="currentChatId !== null" :items="currentMessages" @scroll="onMessageScroll" v-slot="{ item: m, index }">
-      <div>
+      <div :class="{ 'active-history-source': m.messageId && m.messageId === highlightedHistorySource }">
         <!-- QQ 式时间分隔：首条消息、跨天或与上一条间隔 5 分钟以上时居中显示时间 -->
         <div v-if="showTimeDivider(index)" class="time-divider">{{ formatDividerTime(m.time ?? m.timestamp) }}</div>
         <!-- 系统消息（加入群聊/退出群聊等） -->
@@ -183,6 +189,7 @@ import { chatTargetId, sidebarUsers } from '../utils/contactDirectory'
 import SocialProfileCard from './SocialProfileCard.vue'
 import VirtualMessageList from './VirtualMessageList.vue'
 import MessageSendIndicator from './MessageSendIndicator.vue'
+import GroupHistoryAssistant from './GroupHistoryAssistant.vue'
 import {normalizeTimeValue} from '../store/storage'
 import { drafts, composerSubmissions } from '../composables/useComposerDrafts'
 import { submitDraft } from '../services/composerDrafts'
@@ -233,6 +240,13 @@ const uploading = ref(false)
 function cancelUpload() { uploads.get(draftKey())?.abort() }
 
 const virtualList = ref<InstanceType<typeof VirtualMessageList> | null>(null)
+const showGroupHistoryAssistant = ref(false)
+const highlightedHistorySource = ref('')
+function locateGroupSource(id: string) {
+  if (!virtualList.value?.scrollToMessage(id)) return false
+  highlightedHistorySource.value = id
+  return true
+}
 const msgList = computed(() => virtualList.value?.element ?? null)
 const messageInput = ref<HTMLTextAreaElement | null>(null)
 const canSuggestGreeting = computed(() => currentChatId.value !== null && !isGroupChat.value
@@ -367,6 +381,8 @@ function saveReading(key:string) {
   if(position)conversationViews.savePosition(key,position)
 }
 watch(readingKey,async (key,previous)=>{
+  showGroupHistoryAssistant.value=false
+  highlightedHistorySource.value=''
   if(previous)saveReading(previous)
   const generation=++readingGeneration
   restoringReading=true;_scrollInit=false;newMessageCount.value=0
@@ -847,6 +863,8 @@ function handleKeydown(e: KeyboardEvent) {
 </script>
 
 <style scoped>
+.group-history-action{display:flex;justify-content:flex-end;padding:4px 16px}
+.active-history-source{outline:2px solid var(--action);outline-offset:-2px;border-radius:10px}
 .history-range{padding:4px 16px;color:var(--muted);font-size:12px}
 .history-range summary{cursor:pointer}
 .history-range p{margin:4px 0}

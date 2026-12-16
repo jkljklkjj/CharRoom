@@ -1,4 +1,20 @@
 {
+  "groupAsk": {
+    "title": "Ask this group",
+    "trialScope": "This preview looks at text in the group’s last 60 messages. Asking shares the relevant group messages with AI. Only you see the answer.",
+    "question": "What would you like to find?",
+    "submit": "Ask",
+    "sample": "Where did we leave off?",
+    "loading": "Looking through the group’s messages…",
+    "noEvidence": "I couldn’t find enough evidence in these messages. Try adding a topic or a name.",
+    "checked": "Checked {count} text messages.",
+    "sources": "Cited messages",
+    "openSource": "View original",
+    "openingSource": "Loading the original message…",
+    "context": "Original message and context",
+    "sourceUnavailable": "The original message is unavailable right now.",
+    "failed": "Couldn’t generate an answer. Please try again later."
+  },
   "journey": {
     "addFriend": "Add friend",
     "friendAccepted": "Friend added",
