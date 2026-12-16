@@ -1,3 +1,13 @@
 User-agent: *
 Allow: /
+Disallow: /app
+Disallow: /verify
+Disallow: /reset
+Disallow: /admin
+Disallow: /copilot
+Disallow: /compare
+Disallow: /docs/
+Disallow: /embed-demo.html
+Disallow: /baidu_verify_
+Disallow: /*?
 Sitemap: https://www.chatlite.xin/sitemap.xml

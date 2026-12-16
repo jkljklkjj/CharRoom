@@ -7,9 +7,9 @@ SEO 配置由 `web/site.routes.json` 管理；`src/services/pageSeo.ts` 更新�
 ## 页面范围
 
 - `/`、`/features`、`/faq` 可以索引，站点地图仅包含这三个规范 URL。
-- `/embed-demo.html` 和 `/docs/api/index.html` 是开发演示/简略入口说明，初始 HTML 保持 `noindex,follow`；它们不进入 sitemap，也不被 robots 阻止读取 noindex。
-- `/app`、`/verify`、`/reset`、`/admin`、`/copilot` 初始 HTML 和运行时均为 `noindex,follow`，不进入 sitemap。robots.txt 允许抓取，以便搜索引擎看到 noindex；访问控制仍由认证与后端权限负责。
-- `/compare` 暂时 noindex。现有对竞品和加密能力的描述需要单独核实，不将未核实内容作为搜索入口。
+- `/embed-demo.html` 和 `/docs/api/index.html` 是开发演示/简略入口说明，初始 HTML 保持 `noindex,follow`；它们不进入 sitemap，robots.txt 也不再让爬虫抓取这两个地址。
+- `/app`、`/verify`、`/reset`、`/admin`、`/copilot` 初始 HTML 和运行时均为 `noindex,follow`，不进入 sitemap。robots.txt 现在阻止抓取这些纯功能入口，`noindex` 只作为外链直达时的兜底；访问控制仍由认证与后端权限负责。
+- `/compare` 暂时 noindex。现有对竞品和加密能力的描述需要单独核实，不将未核实内容作为搜索入口；robots.txt 同样阻止抓取，将来若核实后改为可索引，必须同时删除这条 Disallow。
 - Nginx 对未知地址返回真实 404，前端也有本地导航的不存在页。私有入口不包含首页结构化数据；删除了未实现的 SearchAction 和 iOS 支持声明。
 - 不再使用构建时间作为 sitemap lastmod；没有可靠内容修订日期时省略。canonical 不含查询参数或 fragment，OG URL 与 canonical 一致。
 - 目前语言选择仍使用同一 URL 的浏览器/本地偏好，没有独立语言 URL，因此不伪造 hreflang。发布静态内容固定中文，用户进入后仍可按现有逻辑切换语言。
@@ -66,6 +66,34 @@ HTML head 提供 `rel="ard"` 和旧版 `rel="ai-catalog"` 链接。robots.txt �
 138 项隔离测试串行运行通过；默认并发运行曾遇到 Node 测试运行器 IPC 反序列化错误，串行全量复跑通过。生产构建与 SEO 浏览器回归通过。本机没有 Nginx/Docker，未执行真实 Nginx 联调；HTTP 回归使用 dist 静态服务器，Nginx 分流另有配置断言。跨端评估：只新增 Web 静态发现资源与路由，不改变聊天运行时和协议，桌面/CLI/Android 无对应修改。
 
 跨端评估：本轮只改变 Web 搜索、链接分享和部署输出，原生桌面、CLI、Android 不被网页搜索抓取，无需移植 SEO 元信息；聊天、ACK、本地缓存和接口协议未变更。
+
+## H1 标题的描述性（2026-10-29，必应站长提示）
+
+必应站长工具的 SEO 报告把 `/` 与 `/app` 标为“页面缺少精确且具描述性的 H1”。实测线上两页的静态 HTML 各有一个 H1，问题不在标签缺失，而是 H1 只包含情绪化标语（“聊点小事，也聊点新鲜事。” / “从一句「在吗」开始。”），没有说明页面主题。
+
+现在 `Home.vue` 与 `LoginRegister.vue` 的 H1 包含两段可见文本：品牌＋品类说明（`product.eyebrow` / `product.loginEyebrow`）在前，主标语（`product.headline` / `product.loginTitle`）在后；样式移到 `.home-headline` / `.login-headline`，字号、间距、换行与改动前一致，桌面与移动端视觉不变。文案在三份 locale 中同步说明“网页聊天 / 跨平台即时通讯”和“登录与注册”。没有加入视觉隐藏文本或堆砌关键词，也不会为爬虫单独输出另一份内容。
+
+`/app` 仍是 `noindex,follow`，H1 修复只解决扫描报告的可读性，不代表把登录页作为搜索入口；登录后的聊天界面由 `SidebarUsers.vue` 的问候 H1 承担，同样全页只有一个 H1。`tests/seo.test.cjs` 新增静态断言，锁定两个 H1 同时引用标语与说明文案，并检查三语说明都包含产品名。验证：`npm test`、`npm run build` 均通过；改动前后用同一份 Headless Chromium 比较核心元素几何与计算样式，首页与 `/app` 的标语、段落、按钮坐标和字号一致。带 `CHROME_BIN` 的 `npm run prerender` 与 `tests/seo-browser.cjs` / `tests/app-ssr-browser.cjs` 在本机当前 Node 26 环境因 puppeteer 依赖的 yargs 以 CJS 被当作 ESM 加载而无法启动，与本次改动无关，部署前需在 CI 支持的环境重跑。
+
+参考：[Bing 站长工具推荐项](https://www4.bing.com/webmasters/help/recommendations-55a30304)。
+
+## 必应：内容不足与重复标题/描述（2026-10-29）
+
+必应站长工具同时报告了三条：内容不足的页面过多、标题重复的页面过多、描述重复的页面过多。逐项核对产物与线上响应后，来源按影响排序如下。
+
+1. **同一站点两个主机名**：`https://chatlite.xin/...` 与 `https://www.chatlite.xin/...` 都返回 200 与同一份 HTML。canonical 指向 www，但抓取报告按 URL 统计，于是每个页面在两套主机名下各出现一次，标题与描述完全相同。现在 nginx 的 80 和 443 两个 server 对 `$host = chatlite.xin` 返回 301 到 www；`api.chatlite.xin` 不受影响，sitemap 与 canonical 仍只用 www。
+2. **查询参数变体**：站点没有参数化内容页，但 `?utm_*` 一类链接仍会生成标题/描述相同的新 URL。robots.txt 增加 `Disallow: /*?`。
+3. **薄页面进入抓取集**：`/app`、`/verify`、`/reset`、`/admin`、`/copilot`、`/compare`、`/docs/api/`、`/embed-demo.html` 与百度验证文件的正文只有 15–400 字符，即使带 noindex 仍会被扫描并计入“内容不足”。robots.txt 现在阻止这些地址，`noindex` 保留作为外链直达的兜底。
+4. **可索引页本身偏薄**：`/features` 原来只有 4 张卡约 400 字符。新增两张功能卡（附件与文件、可靠投递与历史恢复）和三条 FAQ（附件额度、断线与重试、浏览器要求），三语同步；内容取自后端与文档里的真实限制：每日 100 张图片/20MiB、服务端 ACK、重连补拉、最近 7 天历史、WebTransport 要求。
+
+`/` 与 `/app` 按“只改元数据、不改视觉”的要求处理：两页的 title 与 description 重写并明确区分——`/` 讲产品、平台与传输/历史能力，`/app` 讲在浏览器里用邮箱或用户 ID 登录/注册，并说明同步与 7 天历史；`og:title`、`og:description` 与 twitter 卡片随构建同步，H1 仍保留品牌＋品类说明。没有给这两页新增可见正文：Bing 的“内容不足”按正文统计，元数据只能消除“两页像同一页面”，不能把正文补厚。`/app` 本身是 `noindex` 且已被 robots 阻止，`/` 的正文量仍按现有设计；若报告继续指向首页，需要产品侧同意在首屏加入可见说明段落，再用 `build:seo` 重新抓取。
+5. **历史 404**：旧版 SPA 曾把未知 URL 回退首页，必应可能仍保留这些 URL。现在它们返回真实 404，属于随抓取自然清理的部分，不会再新增同类页面。
+
+守卫：`scripts/build-route-heads.cjs` 生成时校验所有路由（含 404）的 title 与 description 唯一，重复即构建失败；`tests/seo.test.cjs` 同时检查路由 head 与两个独立 HTML、robots 规则、features/FAQ 文案量下限，以及 `/` 与 `/app` 元数据的意图区分（标题不同、描述不同且各自够长）。
+
+未做：没有伪造发布日期、评分或关键词密度；没有把私有入口重新放进 sitemap；没有为爬虫单独输出一份内容。`k8s/nginx.yaml` 仍是简化的 `try_files ... /index.html` 示例，不是生产配置，若采用需套用同一套已知路由与 404 规则。
+
+部署后：重新构建前端镜像（`frontend.Dockerfile` 打包 `npm run build` 的 dist）并发布 nginx 模板；用必应 URL 检查确认 `chatlite.xin` 返回 301、私有页被 robots 阻止、sitemap 仅三条，再观察报告随重抓下降。域名跳转依赖 Cloudflare 把原始 Host 传到源站；若 CF 层已配置同等重定向，两边规则一致即可。
 
 ## 首页与 /app 首屏（2026-10-29）
 

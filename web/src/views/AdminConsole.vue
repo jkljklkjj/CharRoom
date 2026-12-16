@@ -16,6 +16,7 @@
         <label>{{ t('admin.loginAccount') }}<input v-model="account" required autocomplete="username" maxlength="100" /></label>
         <label>{{ t('admin.password') }}<input v-model="password" type="password" required autocomplete="current-password" maxlength="128" /></label>
         <button class="admin-primary" :disabled="busy">{{ busy ? t('admin.working') : t('admin.signIn') }}</button>
+        <RouterLink to="/reset?from=admin" class="admin-forgot">{{ t('login.forgotPassword') }}</RouterLink>
       </form>
       <template v-else>
         <div class="admin-toolbar"><div class="admin-platforms" role="group" :aria-label="t('admin.platform')"><button v-for="p in releasePlatforms" :key="p" :class="{ selected: platform===p }" :disabled="busy" @click="switchPlatform(p)">{{ p }}</button></div><button :disabled="busy" @click="manualRefresh">{{ t('admin.refresh') }}</button></div>

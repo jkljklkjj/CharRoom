@@ -36,6 +36,8 @@ const featureList = computed(() => [
   { icon: '🔒', title: t('features.f2Title'), desc: t('features.f2Desc'), details: [t('features.f2d1'), t('features.f2d2'), t('features.f2d3')] },
   { icon: '🤖', title: t('features.f3Title'), desc: t('features.f3Desc'), details: [t('features.f3d1'), t('features.f3d2'), t('features.f3d3')] },
   { icon: '📱', title: t('features.f4Title'), desc: t('features.f4Desc'), details: [t('features.f4d1'), t('features.f4d2')] },
+  { icon: '📎', title: t('features.f5Title'), desc: t('features.f5Desc'), details: [t('features.f5d1'), t('features.f5d2'), t('features.f5d3')] },
+  { icon: '🔁', title: t('features.f6Title'), desc: t('features.f6Desc'), details: [t('features.f6d1'), t('features.f6d2'), t('features.f6d3')] },
 ])
 </script>
 
