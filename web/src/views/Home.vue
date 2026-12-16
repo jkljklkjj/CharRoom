@@ -6,8 +6,10 @@
     </header>
     <main>
       <section class="home-hero home-container">
-        <div class="hero-copy"><span class="home-eyebrow">{{ $t('product.eyebrow') }}</span>
-          <h1>{{ $t('product.headline') }}<span>{{ $t('product.headlineSecond') }}</span></h1>
+        <div class="hero-copy">
+          <!-- H1 同时包含品牌/品类说明与主标语：搜索与读屏都能读到页面主题，视觉顺序不变 -->
+          <h1 class="home-title"><span class="home-eyebrow">{{ $t('product.eyebrow') }}</span>
+            <span class="home-headline">{{ $t('product.headline') }}<span>{{ $t('product.headlineSecond') }}</span></span></h1>
           <p class="home-lead">{{ $t('product.lead') }}</p>
           <div class="home-cta"><router-link to="/app" class="paper-button primary">{{ $t('product.open') }} <span aria-hidden="true">↗</span></router-link><a href="#downloads" class="paper-button secondary">{{ $t('home.hero.downloadClient') }}</a></div>
           <p class="hero-footnote">{{ $t('product.browserNote') }}</p>
@@ -127,8 +129,9 @@ function handleDownload(url: string) {
 .hero-copy{padding-top:58px}
 .home-eyebrow{font-size:11px;letter-spacing:.08em;color:var(--muted)}
 .home-hero .home-eyebrow{display:inline-block;border-left:2px solid var(--accent-1);padding-left:10px}
-.home-hero h1{font-size:clamp(36px,4.5vw,58px);letter-spacing:-.045em;line-height:1.32;font-weight:600;margin:24px 0}
-.home-hero h1 span{display:block}
+.home-hero h1{font:inherit;margin:0}
+.home-hero .home-headline{display:block;font-size:clamp(36px,4.5vw,58px);letter-spacing:-.045em;line-height:1.32;font-weight:600;margin:24px 0}
+.home-hero .home-headline span{display:block}
 .home-lead{font-size:16px;line-height:1.9;max-width:380px;color:var(--text-secondary)}
 .home-cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
 .hero-footnote{font-size:12px;color:var(--muted);margin:16px 0 0}
@@ -174,7 +177,7 @@ function handleDownload(url: string) {
   .home-container{width:calc(100% - 40px)}.home-header{padding-block:22px}
   .home-header nav>a:not(.home-open){display:none}
   .home-hero{grid-template-columns:1fr;gap:36px;padding-block:26px 65px}
-  .hero-copy{max-width:460px;padding-top:0}.home-hero h1{font-size:38px}
+  .hero-copy{max-width:460px;padding-top:0}.home-hero .home-headline{font-size:38px}
   .hero-conversation{max-width:420px;width:100%;justify-self:center}
   .moments-layout{grid-template-columns:1fr;gap:26px;margin-top:25px}
   .moment-options button{padding:20px 0;gap:18px}.moment-options button:first-child{padding-top:0}

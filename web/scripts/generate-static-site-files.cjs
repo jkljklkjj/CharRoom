@@ -11,8 +11,13 @@ for (const name of ['message.proto', 'agent_stream.proto']) {
 }
 // Omit lastmod when there is no reliable content revision; rebuilding is not a content edit.
 fs.writeFileSync(path.join(publicDir, 'sitemap.xml'), sitemap());
-// Private routes remain crawlable so crawlers can observe noindex. This is not access control.
-fs.writeFileSync(path.join(publicDir, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${baseUrl}/sitemap.xml\n`);
+// Only the product landing, features and FAQ should be indexed. Private entries keep their
+// noindex meta as a fallback for direct links, but stay out of the crawl set so an audit does
+// not count thin login/console shells; query strings never identify a separate page.
+fs.writeFileSync(path.join(publicDir, 'robots.txt'), ['User-agent: *', 'Allow: /',
+  'Disallow: /app', 'Disallow: /verify', 'Disallow: /reset', 'Disallow: /admin', 'Disallow: /copilot',
+  'Disallow: /compare', 'Disallow: /docs/', 'Disallow: /embed-demo.html', 'Disallow: /baidu_verify_',
+  'Disallow: /*?', `Sitemap: ${baseUrl}/sitemap.xml`, ''].join('\n'));
 const catalog = JSON.stringify(resourceCatalog(), null, 2) + '\n';
 for (const uri of catalogPaths) {
   const file = path.join(publicDir, uri.slice(1));

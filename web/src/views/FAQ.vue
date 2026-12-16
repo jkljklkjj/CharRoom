@@ -41,6 +41,9 @@ const faqItems = computed(() => [
   { q: t('faq.q8'), a: t('faq.a8') },
   { q: t('faq.q9'), a: t('faq.a9') },
   { q: t('faq.q10'), a: t('faq.a10') },
+  { q: t('faq.q11'), a: t('faq.a11') },
+  { q: t('faq.q12'), a: t('faq.a12') },
+  { q: t('faq.q13'), a: t('faq.a13') },
 ])
 </script>
 

@@ -2,7 +2,7 @@
   <div class="chat-wrap">
     <!-- 聊天顶部：显示当前选中好友名称（移动端隐藏，由外层提供顶部栏） -->
     <header class="chat-top" v-if="!isMobile && currentChatId !== null">
-      <div class="chat-identity"><img v-if="currentChatUser?.avatarUrl" :src="currentChatUser.avatarUrl" alt="" class="paper-avatar" /><span v-else class="paper-avatar">{{ initials(currentChatTitle) }}</span><div><span class="chat-top-title">{{ currentChatTitle }}</span><small :class="{online:currentChatUser?.online}">{{ $t(currentChatUser?.online ? 'product.chatPresence' : 'product.chatQuiet') }}</small></div></div>
+      <div class="chat-identity"><img v-if="currentChatUser?.avatarUrl" :src="currentChatUser.avatarUrl" alt="" class="paper-avatar" /><span v-else class="paper-avatar">{{ initials(currentChatTitle) }}</span><div><span class="chat-top-title">{{ currentChatTitle }}</span><small :class="{online:currentChatUser?.online}" :title="chatSubtitle">{{ chatSubtitle }}</small></div></div>
       <div class="chat-top-actions" v-if="!isGroupChat">
         <button class="chat-top-btn" @click.stop="toggleFriendMenu" :title="$t('product.conversationOptions')" :aria-label="$t('product.conversationOptions')">⋯</button>
         <div v-if="showFriendMenu" class="friend-dropdown" @click.stop>
@@ -336,6 +336,18 @@ async function doDeleteFriend() {
   }
   showDeleteConfirm.value = false
 }
+
+// 顶部副标题：好友展示个性签名，群聊展示群描述；两者都没有时回落到固定 copy
+// （好友→在线状态，群→群号）。签名/描述是用户数据，不做 i18n。
+const chatSubtitle = computed(() => {
+  const peer = currentChatUser.value
+  if (isGroupChat.value) {
+    return peer?.description?.trim() || t('sidebar.groupId', { id: peer?.id })
+  }
+  const signature = peer?.signature?.trim()
+  if (signature) return signature
+  return t(peer?.online ? 'product.chatPresence' : 'product.chatQuiet')
+})
 
 const currentChatTitle = computed(() => {
   if (currentChatUser.value) {
@@ -1183,7 +1195,7 @@ button.menu-item{display:block;width:100%;border:0;background:transparent;text-a
   border-bottom: 1px solid var(--surface-border);
   font-weight: 600;
 }
-.chat-identity{flex:1;display:flex;align-items:center;gap:12px;min-width:0}.chat-identity>div{min-width:0}.chat-identity small{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:4px}.chat-identity small.online{color:var(--sage-ink)}.chat-identity .paper-avatar{width:38px;height:38px;object-fit:cover}
+.chat-identity{flex:1;display:flex;align-items:center;gap:12px;min-width:0}.chat-identity>div{min-width:0}.chat-identity small{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-identity small.online{color:var(--sage-ink)}.chat-identity .paper-avatar{width:38px;height:38px;object-fit:cover}
 .chat-top-title {
   display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }

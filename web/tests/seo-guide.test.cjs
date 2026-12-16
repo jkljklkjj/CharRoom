@@ -65,3 +65,14 @@ test('gateway serves build-time metadata without stale HTML substitutions', { sk
   const nginx = fs.readFileSync(backendGateway, 'utf8')
   assert.ok(!/\bsub_filter(?:_|\s)|\$seo_/.test(nginx))
 })
+
+test('apex host redirects to the canonical www host', () => {
+  const nginx = fs.readFileSync(path.resolve(__dirname, '../../../chat-room/docker/nginx/nginx.conf.template'), 'utf8')
+  const rule = 'if ($apex_redirect = 1) { return 301 https://www.chatlite.xin$request_uri; }'
+  assert.equal(nginx.split(rule).length - 1, 2, 'HTTP and HTTPS servers must both redirect the apex host')
+  assert.match(nginx, /map "\$host\$request_uri" \$apex_redirect/)
+  for (const exempt of ['baidu_verify_', '\\.well-known/acme-challenge/']) {
+    assert.ok(nginx.includes(`"~^chatlite\\.xin/${exempt}" 0;`), `apex redirect must exempt ${exempt}`)
+  }
+  assert.ok(!nginx.includes('if ($host = api.chatlite.xin)'), 'the API host must keep serving requests')
+})

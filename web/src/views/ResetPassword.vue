@@ -29,14 +29,14 @@
           {{ submitting ? $t('reset.submitting') : $t('reset.submit') }}
         </button>
       </form>
-      <button type="button" class="back" @click="router.push('/app')">{{ $t('reset.back') }}</button>
+      <button type="button" class="back" @click="router.push(returnTo)">{{ $t('reset.back') }}</button>
     </div>
   </div>
 </template>
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
 import api from '../api'
 import { toast } from '../utils/toast'
@@ -44,6 +44,9 @@ import { validateEmail, validatePassword } from '../utils/validation'
 
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
+// 从 /admin 进入时，完成/返回都回后台，不把管理员送到聊天页
+const returnTo = route.query.from === 'admin' ? '/admin' : '/app'
 const email = ref('')
 const code = ref('')
 const password = ref('')
@@ -112,7 +115,7 @@ async function submit() {
     const result = await api.resetPassword(target, code.value.trim(), password.value)
     if (result.ok) {
       toast.success(t('reset.success'))
-      router.push('/app')
+      router.push(returnTo)
     } else {
       toast.error(result.error || t('reset.failed'))
     }

@@ -35,6 +35,8 @@ export interface User {
   avatarUrl?: string
   avatarKey?: string
   signature?: string
+  /** Group only: `groups.description`, carried through sidebarUsers() so the chat header can show it. */
+  description?: string
   phone?: string
   email?: string
 }
@@ -42,6 +44,7 @@ export interface Group {
   id: Id
   name?: string
   groupName?: string
+  /** `groups.description`: built once at creation time, since there is no group-edit API yet. */
   description?: string
 }
 export interface ConversationState {

@@ -97,3 +97,16 @@ test('pinned conversations lead regardless of activity and unread count', async 
   }, key => key === 'user:23')
   assert.deepEqual(Array.from(sorted, u => u.id), [23, 21, 22])
 })
+
+// 群描述（groups.description）随快照下发，但以前在 sidebarUsers 合并时被丢掉，
+// 导致聊天头部拿不到群描述，只能显示写死的在线文案。
+test('group description survives the sidebar merge for the chat header', async () => {
+  const { exports: api } = await loadTs(file)
+  const withDescription = api.sidebarUsers([], [{ id: 33, name: 'Study', description: '只聊学习' }])
+  assert.equal(withDescription[0].description, '只聊学习')
+  const withoutDescription = api.sidebarUsers([], [{ id: 34, name: 'NoDesc' }])
+  assert.equal(withoutDescription[0].description, undefined)
+  // 已存在同名会话对象时，描述要覆盖旧的，而不是被 spread 丢掉
+  const existing = [{ id: 35, username: 'Old', conversationKind: 'group', description: '' }]
+  assert.equal(api.sidebarUsers(existing, [{ id: 35, name: 'New', description: '新的描述' }])[0].description, '新的描述')
+})

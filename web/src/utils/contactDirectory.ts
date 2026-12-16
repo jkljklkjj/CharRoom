@@ -14,7 +14,7 @@ export function sidebarUsers(users: readonly User[], groups: readonly Group[], s
     const id = String(group.id)
     const key = ConversationId.group(id).key
     const existing = merged.get(key)
-    merged.set(key, { ...existing, id, conversationKind: 'group', username: group.name || group.groupName || existing?.username || String(group.id) })
+    merged.set(key, { ...existing, id, conversationKind: 'group', username: group.name || group.groupName || existing?.username || String(group.id), description: group.description ?? existing?.description })
   }
   const self = selfId == null ? '' : String(selfId)
   // 自己和群组可能数字同号：按会话类型区分，群组同名 ID 不能被当成本人过滤掉
